@@ -4,6 +4,7 @@
 //! 組むと、ひとときマスタのタブだけが出る形になる。今の画面の読み込みの途中の形と同じ物を出さない）。
 
 mod appbox;
+mod notice;
 mod strip;
 
 use crate::api::{api, Res};
@@ -41,6 +42,8 @@ pub struct Frame {
     strip: strip::Strip,
     /// 見出しの右の面と窓（アプリのメニュー・更新履歴など）
     appbox: appbox::AppBox,
+    /// 接続と版の知らせ
+    notice: notice::Notice,
     /// どこにも焦点が無いときの置き場（キーを離した知らせを受ける）
     base: gpui::FocusHandle,
 }
@@ -78,6 +81,7 @@ impl Frame {
                     install: it.next().flatten(),
                 };
                 me.tell_lists(cx);
+                me.listen(cx);
                 if let (Some(c), Some(ui)) = (&me.input.config, &me.input.ui_state) {
                     me.calc.update(cx, |k, cx| k.boot(c, ui, window, cx));
                 }
@@ -153,6 +157,7 @@ impl Frame {
             lists: HashMap::new(),
             strip: strip::Strip::new(cx),
             appbox: appbox::AppBox::new(cx),
+            notice: Default::default(),
             base: handle,
         }
     }
@@ -329,7 +334,8 @@ impl Frame {
         let k = self.calc.read(cx);
         let h = self.head();
         let (route, paste) = k.route().unwrap_or((h.route.clone(), h.paste));
-        screen::Head { status: k.status, lot: k.s.lot_no(), route, paste, ..h }
+        let (linked, tag) = (self.notice.known.linked(), self.tag());
+        screen::Head { status: k.status, lot: k.s.lot_no(), route, paste, linked, tag, ..h }
     }
 }
 
@@ -355,12 +361,13 @@ impl Render for Frame {
                 header::Btn::App => me.app_press(window, cx),
                 header::Btn::Me => me.me_press(window, cx),
                 header::Btn::Ver => me.open_log(window, cx),
+                header::Btn::New => me.tag_press(window, cx),
             });
         });
         let joined = self.list().is_some();
         let nav = self.strip(&h, joined, w, window, cx);
         let tops = self.strip_over(cx);
-        let appbox = self.app_over(window, cx);
+        let (appbox, bands) = (self.app_over(window, cx), self.bands(cx));
         let side = match (self.selected.as_str(), self.list()) {
             ("dash", _) if self.dash.read(cx).drilling() => Side::Drill,
             (_, Some(l)) => {
@@ -393,6 +400,7 @@ impl Render for Frame {
             .text_size(u(fs::MD))
             .text_color(hex(pal::INK))
             .child(header::render(&h, w, nav, self.head_tips(&h), press))
+            .children(bands)
             .child(div().flex_1().min_h_0().child(body))
             .children(over)
             .children(tops)

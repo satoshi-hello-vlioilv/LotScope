@@ -5,6 +5,7 @@
 // 筋書きの表 program/tests/fixtures/gpui_head_acts.json の筋書きごとに、両方の画面で同じ所を押し・打ち・引き、押した後の字を大きさごとに比べる（流れは gpui-acts.mjs）:
 // 1. 見出しのタブ: 並びと名前・選んだタブ・帯に入りきらない数（ほか N ▾）・指を置いたときの説明・右クリックのメニュー・名前を直している欄・つかんでいる間の差し込む線・この PC の覚え（tpa.tabs.v1）
 //    見出しの右: 「アプリ」のメニュー・ショートカットの窓・更新履歴・自分の権限の面（出す字・押せるか・説明）
+//    接続と版の知らせ（版 3.240.0）: 接続の札・版の横の札・切断の帯・推奨アップデートの帯・更新履歴の窓の上の箱
 // 2. 押せる物の形の崩れ（vm_dump の layout）
 // 3. 焼いた答え program/tests/fixtures/gpui_vm_head.json（--bless で、Web と合ったときだけ書く。G8 で Web の画面を消しても残る）
 // 全部合えば終了コード 0
@@ -15,7 +16,7 @@ const sel = (name) => {
   const [, k, v] = name.match(/^([^=]*)=?(.*)$/s);
   return {
     tab: `.screen-tabs [data-screen="${v}"]`, "tab-more": ".screen-tabs .tab-more", "tab-edit": ".screen-tabs .tab-edit",
-    menu: `.tpa-menu button:has(span:text-is("${v}"))`,
+    recLater: "[data-rec-later]", recGo: "[data-rec-go]", menu: `.tpa-menu button:has(span:text-is("${v}"))`,
   }[k] || `#${k}`;
 };
 async function press(page, kind, rest) {
@@ -36,6 +37,7 @@ const webOf = (page) => page.evaluate(() => {
   const all = (s, at = document) => [...at.querySelectorAll(s)], tx = (e) => (e ? e.textContent.trim() : "");
   const tabs = all(".screen-tabs [data-screen]:not([data-denied]):not([data-ingroup])"), menu = document.querySelector(".tpa-menu"), mark = document.querySelector(".tpa-sort-mark");
   const open = (s) => { const e = document.querySelector(s); return e && !e.classList.contains("hidden") ? e : null; };
+  const TPA_NOTES = "この PC へ 3.9.0 を写しました。";   // 筋書きの notes の字
   const flat = (t) => t.replace(/\s+/g, ""), seen = (b) => b.getClientRects().length > 0;
   const am = open("#appMenu"), me = open("#mePop"), sc = open("#shortcutModal"), cl = open("#changelogModal");
   const over = () => {
@@ -49,14 +51,21 @@ const webOf = (page) => page.evaluate(() => {
         msg: msg.classList.contains("hidden") ? null : [msg.classList.contains("ok"), flat(tx(msg))] };
     }
     if (cl) {
-      const at = cl.querySelector("#clShortcut")?.parentElement, dir = at && tx(at.querySelector("code"));
-      return { version: tx(cl.querySelector(".cl-ver")), box: at ? [tx(at.querySelector(".cl-update-text")).replace(`（${dir}）`, ""), dir] : null,
+      const at = cl.querySelector("#clShortcut")?.parentElement, dir = at && tx(at.querySelector("code")), box = cl.querySelector("#clUpdate:not(.hidden)");
+      const rows = box ? all(".cl-update-row", box).filter((r) => r !== at).map((r) => [tx(r.querySelector(".cl-update-text")), r.querySelector("#clApply")]) : [];
+      const tone = (box?.className.match(/tone-(\w+)/) || [])[1], main = rows.find(([t]) => t !== TPA_NOTES);
+      return { version: tx(cl.querySelector(".cl-ver")), about: [main ? [tone[0].toUpperCase() + tone.slice(1), flat(main[0]), main[1] && tx(main[1])] : null, rows.some(([t]) => t === TPA_NOTES) ? [TPA_NOTES] : []],
+        box: at ? [tx(at.querySelector(".cl-update-text")).replace(`（${dir}）`, ""), dir] : null,
         entries: all(".cl-entry", cl).map((e) => [tx(e.querySelector("h4").firstChild), tx(e.querySelector("small")), !!e.querySelector(".cl-now"), all("li", e).map(tx)]) };
     }
     return null;
   };
+  const conn = document.querySelector("#conn"), ver = document.querySelector("#verNew"), cut = open("#revokedBar"), rec = document.querySelector("#recBand:not([hidden])");
+  const notice = { link: [tx(conn), conn.title.replace("バックエンドとの接続状態", "アプリ（窓）と接続中")], cut: cut && tx(cut),
+    tag: ver.classList.contains("hidden") ? null : [tx(ver), /^開き直して/.test(tx(ver)) ? "" : ver.title, ver.classList.contains("is-rec") ? "Recommend" : ver.classList.contains("is-ready") ? "Ready" : "Old"],
+    rec: rec && [tx(rec.querySelector("b")).replace("推奨アップデート ", ""), tx(rec.querySelector(".rec-note")), tx(rec.querySelector("[data-rec-go]")) !== "取り込みの様子"] };
   return {
-    over: over(), tips: [document.querySelector("#meChip").title, document.querySelector("#appBtn").title], role: tx(document.querySelector("#meChip")), dot: !document.querySelector("#appDot").hidden,
+    notice, over: over(), tips: [document.querySelector("#meChip").title, document.querySelector("#appBtn").title], role: tx(document.querySelector("#meChip")), dot: !document.querySelector("#appDot").hidden,
     tabs: tabs.filter((b) => b.getClientRects().length).map((b) => tx(b.querySelector(".tab-name")) + (b.getAttribute("aria-selected") === "true" ? "*" : "")),
     // 「最初の画面」の言い添えは、並べ替えた後は本当でないので GPUI は言わない
     tabTips: tabs.map((b) => b.title.replace("最初の画面。", "")),
@@ -69,15 +78,17 @@ const webOf = (page) => page.evaluate(() => {
   };
 });
 /** 名前を直している間、狭い窓では、GPUI は欄で広がった分だけ後ろのタブを「ほか」へ移す（今の画面は右の端の「終了」を押し出す）。そのときは並びの数を比べない。
-    付け替えた長い名前をもう少し切れば全部並ぶとき、GPUI は「ほか」へ隠さずに切る（どの画面も 1 手で開ける）ので、そのときも比べない */
+    付け替えた長い名前をもう少し切れば全部並ぶとき、GPUI は「ほか」へ隠さずに切る（どの画面も 1 手で開ける）ので、そのときも比べない。
+    版の横の札が出て帯が詰まったときは、札と字の幅の差で GPUI のほうがタブを多く見せることがある（少なく見せたら落とす） */
 /** 作った後の窓は、GPUI は場所ごとの有無とボタンの名も直す（今の画面は、作る前の「✕ ありません」と「作る」を残す） */
 const after = (v) => (v.over?.msg ? { ...v, over: { ...v.over, places: v.over.places.length, btns: v.over.btns.length } } : v);
-const folded = (web, got) => (v) => (web.edit === null && !(web.more && !got.more) ? v : { ...v, tabs: undefined, more: undefined });
+const folded = (web, got) => (v) => (web.edit === null && !(web.more && !got.more) && !(web.notice.tag && got.more < web.more) ? v : { ...v, tabs: undefined, more: undefined });
 await runActs({
   name: "head", what: "見出しの帯", sel, press, webOf,
   gpuiOf({ strip, appbox }) {
     if (!strip) return null;
     const { tips, ...tabs } = strip, got = steady({ ...tabs, tabTips: tips, ...appbox }), msg = got.over?.msg;
+    if (got.over?.about?.[0]) got.over.about[0][1] = got.over.about[0][1].replace(/\s+/g, "");
     if (msg) { const [ok, words, made, no] = msg; got.over.msg = [ok, [words, ...made, ...(no.length ? ["作れなかったもの:", ...no] : [])].join("").replace(/\s+/g, "")]; }
     return { keep: bake(got), fit: (web) => [steady(web), got].map(folded(web, got)).map(after) };
   },

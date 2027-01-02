@@ -3,10 +3,12 @@
 //!
 //! 開いている物は 1 つだけ。キー: Esc で閉じる・↑ ↓ か Tab で選ぶ・Enter か Space で押す。閉じたら、焦点は開く前の所へ戻る
 
+use super::notice::{about_lines, tone_color};
 use super::Frame;
 use crate::api::api;
 use crate::model::appbox::{self as ab, Act, Entry, Made};
 use crate::model::menu::step;
+use crate::model::notice as nt;
 use crate::model::sources::text;
 use crate::probe::{Probes, Row};
 use crate::shot::{Ask, To};
@@ -227,8 +229,10 @@ impl Frame {
         match &self.appbox.over {
             Some(Over::Menu) => self.rows().iter().filter(|r| !r.off).map(|r| r.act.id()).collect(),
             Some(Over::Short(s)) => s.btns("").iter().map(|b| b.0).collect(),
-            Some(Over::Log(_)) if self.no_link().is_some() => vec!["clShortcut", "clClose"],
-            Some(Over::Log(_)) => vec!["clClose"],
+            Some(Over::Log(_)) => {
+                let go = self.about().is_some_and(|a| a.go.is_some()).then_some("clApply");
+                go.into_iter().chain(self.no_link().map(|_| "clShortcut")).chain(["clClose"]).collect()
+            }
             _ => vec![],
         }
     }
@@ -243,6 +247,7 @@ impl Frame {
             "scNever" => self.never_short(window, cx),
             "scLater" | "scClose" | "clClose" => self.shut_over(window, cx),
             "clShortcut" => self.open_short(false, window, cx),
+            "clApply" => self.apply_update(cx),
             _ => {
                 if let Some(r) = self.rows().into_iter().find(|r| r.act.id() == id && !r.off) {
                     self.app_act(r.act, window, cx);
@@ -439,11 +444,27 @@ impl Frame {
         let card = self.sheet("更新履歴", "clClose", 640f32.min(w * 0.94), cx).h(u(h * 0.88));
         let sub = div().flex().flex_none().gap(u(6.)).px(u(18.)).pt(u(10.)).text_color(hex(pal::MUTED)).child("いまの版:");
         let card = card.child(sub.child(div().font_weight(FontWeight::BOLD).text_color(hex(pal::INK)).child(l.version.clone())));
+        // 上の箱: 版のこと → この PC へ写した版の知らせ → ショートカットが無いこと
+        let boxed = |(bg, line): (gpui::Hsla, gpui::Hsla)| {
+            let d = div().flex().flex_none().items_center().gap(u(12.)).mx(u(18.)).mt(u(10.)).px(u(12.)).py(u(10.)).rounded(u(8.));
+            d.border_1().border_color(line).bg(bg)
+        };
+        let card = card.children(self.about().map(|a| {
+            let d = Row::new(boxed(tone_color(a.tone))).child(about_lines(&a), None);
+            match &a.go {
+                Some(go) => d.child(self.stop(self.go_btn(go), "clApply", cx), Some("clApply".into())).done(),
+                None => d.done(),
+            }
+        }));
+        let notes = nt::notes(&self.notice.known);
+        let card = card.when(!notes.is_empty(), |c| {
+            let d = boxed(tone_color(nt::Tone::Info));
+            c.child(d.child(div().flex_1().min_w_0().children(notes.into_iter().map(|n| div().child(n)))))
+        });
         let card = card.children(self.no_link().map(|(words, dir)| {
             let b = self.stop(ghost_btn("ショートカットを作る"), "clShortcut", cx);
             let dir = div().font_family(mono_font()).text_size(u(fs::XS)).child(dir);
-            let d = div().flex().flex_none().items_center().gap(u(12.)).mx(u(18.)).mt(u(10.)).px(u(12.)).py(u(10.)).rounded(u(8.));
-            let d = d.border_1().border_color(hex(pal::LINE_SOFT)).bg(hex(pal::INPUT_SOFT)).text_color(hex(pal::MUTED));
+            let d = boxed(tone_color(nt::Tone::Info));
             Row::new(d).child(div().flex_1().min_w_0().child(words).child(dir), None).child(b, Some("clShortcut".into())).done()
         }));
         let all = l.all.clone();
@@ -468,11 +489,11 @@ impl Frame {
                     "btns": s.btns(t.go).iter().map(|b| b.1).collect::<Vec<_>>(),
                     "msg": s.made.as_ref().map(|m| json!([m.ok, m.words, m.made, m.bad]))})
             }
-            Some(Over::Log(l)) => json!({"version": l.version, "box": self.no_link().map(|(a, b)| [a, b]),
+            Some(Over::Log(l)) => json!({"version": l.version, "box": self.no_link().map(|(a, b)| [a, b]), "about": self.about_shown(),
                 "entries": l.all.iter().map(|e| json!([e.version, e.date, e.now, e.notes])).collect::<Vec<_>>()}),
         };
         let h = self.head();
-        json!({"over": over, "tips": [ab::me_tip(self.input.me.as_ref()), ab::tip(h.app_dot)], "role": h.role_name, "dot": h.app_dot})
+        json!({"over": over, "tips": [ab::me_tip(self.input.me.as_ref()), ab::tip(h.app_dot)], "role": h.role_name, "dot": h.app_dot, "notice": self.notice_shown()})
     }
 }
 

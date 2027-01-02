@@ -77,6 +77,12 @@ pub struct Head {
     /// いま取り込んでいるロット（計算のタブに添える）
     #[serde(skip)]
     pub lot: String,
+    /// アプリ（窓）と接続できているか
+    #[serde(skip)]
+    pub linked: bool,
+    /// 版の横の札（更新あり など）
+    #[serde(skip)]
+    pub tag: Option<super::notice::Tag>,
 }
 
 pub fn head(i: &HeadIn) -> Head {
@@ -103,6 +109,8 @@ pub fn head(i: &HeadIn) -> Head {
         app_dot: i.install.as_ref().is_some_and(|v| super::appbox::missing(v) && v["shortcut"]["declined"].as_bool() != Some(true)),
         status: Status::Idle,
         lot: String::new(),
+        linked: true,
+        tag: None,
     }
 }
 

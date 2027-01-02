@@ -1,6 +1,7 @@
 //! 見出し帯（今の画面の header: 名前と版・タブ・状態の札・自分の札・マスタ管理・アプリ・終了）。寸法と色は app.css・lotlist.css と同じ。
 //! タブが帯に入りきらないときは、今の画面の fitTabs と同じ順に詰める（そのまま → 詰めた形 → 後ろのタブを「ほか N ▾」へ）。
 
+use crate::model::notice::{self, Kind};
 use crate::model::screen::{Head, Status};
 use crate::model::tabs::{Role, Tab};
 use crate::probe::Row;
@@ -71,7 +72,7 @@ pub fn fit(avail: f32, win_w: f32, names: &[f32], selected: Option<usize>, more:
 
 /// 状態の札の字（データ元・接続・動き）。narrow（1440 以下）は「データ元: 」を消す。
 fn pills(h: &Head, narrow: bool) -> [String; 3] {
-    [if narrow { h.route.clone() } else { format!("データ元: {}", h.route) }, "接続 ●".into(), h.status.word().into()]
+    [if narrow { h.route.clone() } else { format!("データ元: {}", h.route) }, notice::link(h.linked).0.into(), h.status.word().into()]
 }
 
 /// 右の組の幅（状態の札・区切り・自分の札・マスタ管理・アプリ・終了と、その間）。
@@ -96,13 +97,29 @@ pub struct Room {
 
 /// 名前と版の幅。
 fn brand_w(h: &Head, narrow: bool, window: &Window) -> f32 {
-    let (name, ver) = (text_w(window, &h.name, fs::XL, true), text_w(window, &badge_words(h), 11., true) + 14.);
+    let (name, ver) = (text_w(window, &h.name, fs::XL, true), text_w(window, &badge_words(h), 11., true) + 14. + tag_w(h, window));
     if narrow {
         name.max(ver)
     } else {
         (name + 8. + ver).max(text_w(window, &h.subtitle, 12., false))
     }
 }
+
+/// 版の横の札の色（地・字）。
+fn tag_color(k: Kind) -> (u32, u32) {
+    match k {
+        Kind::Ready => (pal::OK, pal::ON_FILL),
+        Kind::Recommend => (pal::INPUT_SOFT, pal::H_INPUT),
+        Kind::Old => (pal::ACCENT, pal::ACCENT_INK),
+    }
+}
+
+/// 版の横の札の幅（前の空きも）。
+fn tag_w(h: &Head, window: &Window) -> f32 {
+    h.tag.as_ref().map_or(0., |t| TAG_GAP + 12. + text_w(window, &t.words, 11., true))
+}
+
+const TAG_GAP: f32 = 6.;
 
 fn badge_words(h: &Head) -> String {
     format!("VER{}", h.version)
@@ -227,6 +244,8 @@ pub fn tab(h: &Head, t: &Tab, (on, joined): (bool, bool), room: &Room, edit: Opt
 pub enum Btn {
     /// 版の札（更新履歴）
     Ver,
+    /// 版の横の札（更新あり など）
+    New,
     /// 自分の権限
     Me,
     Master,
@@ -262,8 +281,16 @@ pub fn render(h: &Head, win_w: f32, nav: Div, tips: Option<[String; 2]>, press: 
         .opacity(0.7)
         .hover(|s| s.opacity(1.).bg(white(0.2)))
         .child(badge_words(h));
-    let ver_tip = me_tip.is_some().then(|| "更新履歴を開く".into());
+    let quiet = me_tip.is_some();
+    let ver_tip = quiet.then(|| "更新履歴を開く".into());
     let badge = hand(badge, "verBadge", Btn::Ver, ver_tip);
+    let new = h.tag.as_ref().map(|t| {
+        let (bg, ink) = tag_color(t.kind);
+        let d = div().flex_none().px(u(6.)).py(u(3.)).rounded(u(4.)).bg(hex(bg)).text_color(hex(ink));
+        let d = d.text_size(u(11.)).line_height(u(11.)).font_weight(FontWeight::BOLD).whitespace_nowrap().child(t.words.clone());
+        hand(d, "verNew", Btn::New, Some(t.tip.clone()).filter(|t| quiet && !t.is_empty()))
+    });
+    let badge = div().flex().flex_none().items_center().gap(u(TAG_GAP)).child(badge).children(new);
     let title = div().text_size(u(fs::XL)).line_height(u(25.2)).font_weight(FontWeight::BOLD).whitespace_nowrap().child(h.name.clone());
     let brand = if narrow {
         div().flex().flex_col().flex_none().child(badge).child(title)
@@ -301,6 +328,7 @@ pub fn render(h: &Head, win_w: f32, nav: Div, tips: Option<[String; 2]>, press: 
         let mut pill = div().px(u(10.)).py(u(3.)).text_size(u(fs::SM)).whitespace_nowrap();
         pill = match i {
             0 if h.paste => pill.bg(hex(pal::ACCENT)).text_color(hex(pal::ACCENT_INK)).rounded_l(u(999.)),
+            1 if !h.linked => pill.bg(alpha(pal::DANGER, 0.5)).text_color(hex(pal::ON_FILL)),
             1 => pill.text_color(hex(hc::CONN_OK)),
             2 if !matches!(h.status, Status::Idle | Status::Stop) => {
                 let pill = pill.rounded_r(u(999.));
@@ -315,7 +343,13 @@ pub fn render(h: &Head, win_w: f32, nav: Div, tips: Option<[String; 2]>, press: 
         if i > 0 {
             pill = pill.border_l_1().border_color(white(0.18));
         }
-        hstat = hstat.child(pill.child(p.clone()));
+        let pill = pill.child(p.clone());
+        hstat = if i == 1 {
+            let tip = notice::link(h.linked).1;
+            hstat.child(pill.id("conn").tooltip(move |w, cx| Tooltip::new(tip).build(w, cx)))
+        } else {
+            hstat.child(pill)
+        };
     }
     let role_line = match h.role {
         Role::Dev => hex(hc::ROLE_DEV),

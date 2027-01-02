@@ -5122,6 +5122,30 @@
   "desktop/ui/src/model/appbox.rs#a_made_shortcut_is_told_by_its_place": {
    "why": "作った物が場所の名ではなく長い道で出て、2 行に折れる",
    "mutation": "版 3.239.0 に流した: 大文字小文字と斜線の違いを見分けてしまう → a_made_shortcut_is_told_by_its_place が FAILED"
+  },
+  "desktop/ui/src/model/notice.rs#one_missed_beat_is_not_a_cut": {
+   "why": "一瞬の遅れで「未接続」と驚かせない",
+   "mutation": "版 3.240.0 に流した: 1 回の取りこぼしで切れたと言う → one_missed_beat_is_not_a_cut が FAILED"
+  },
+  "desktop/ui/src/model/notice.rs#the_tag_says_the_most_useful_one": {
+   "why": "配る人が勧めていることを先に伝える",
+   "mutation": "版 3.240.0 に流した: 取り込み済みなら推奨と言わない → the_tag_says_the_most_useful_one が FAILED"
+  },
+  "desktop/ui/src/model/notice.rs#a_recommendation_rests_for_four_hours": {
+   "why": "畳んだ知らせを忘れたままにしない",
+   "mutation": "版 3.240.0 に流した: 「あとで」をいつまでも続ける → a_recommendation_rests_for_four_hours が FAILED"
+  },
+  "desktop/ui/src/model/notice.rs#a_failed_update_says_why_and_where": {
+   "why": "どこを確かめればよいかを見つけやすくする",
+   "mutation": "版 3.240.0 に流した: 置き場の道をふつうの字に混ぜる → a_failed_update_says_why_and_where が FAILED"
+  },
+  "desktop/ui/src/model/notice.rs#going_back_names_the_version": {
+   "why": "古い版に戻ることを取り違えさせない",
+   "mutation": "版 3.240.0 に流した: 戻すときも「更新」と言う → going_back_names_the_version が FAILED"
+  },
+  "desktop/ui/src/model/notice.rs#a_cut_off_tells_who_and_how_long": {
+   "why": "言った時間より前に戻ると思わせない",
+   "mutation": "版 3.240.0 に流した: 残りの分を切り捨てる → a_cut_off_tells_who_and_how_long が FAILED"
   }
  }
 }

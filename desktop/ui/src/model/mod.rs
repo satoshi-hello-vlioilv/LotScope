@@ -66,6 +66,7 @@ pub mod ltkind;
 pub mod made;
 pub mod master;
 pub mod menu;
+pub mod notice;
 pub mod numfmt;
 pub mod opstab;
 pub mod panel;
