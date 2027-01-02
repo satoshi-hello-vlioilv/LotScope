@@ -773,6 +773,19 @@ pub fn find_field(state: &Entity<InputState>, (h, size): (f32, f32), focused: bo
     d.relative().pl(u(30.)).child(lens)
 }
 
+/// \u{1} で囲んだ所を太くした文。
+pub fn rich(t: &str) -> gpui::StyledText {
+    let (mut all, mut marks) = (String::new(), vec![]);
+    for (i, p) in t.split('\u{1}').enumerate() {
+        let from = all.len();
+        all.push_str(p);
+        if i % 2 == 1 {
+            marks.push((from..all.len(), gpui::HighlightStyle { font_weight: Some(FontWeight::EXTRA_BOLD), ..Default::default() }));
+        }
+    }
+    gpui::StyledText::new(all).with_highlights(marks)
+}
+
 /// 焦点の輪（枠と、外へ 3px の薄い色）。
 pub fn ringed(d: Div, color: u32) -> Div {
     d.border_color(hex(color)).shadow(vec![BoxShadow {
@@ -860,6 +873,11 @@ pub fn primary_btn(label: impl Into<SharedString>) -> Div {
     primary_shape(label).bg(hex(pal::ACCENT)).text_color(hex(pal::ACCENT_INK)).hover(|s| s.bg(hex(0xd69720)))
 }
 
+/// 一覧の行・帯の中の、いま勧める手のボタン（青の塗り。橙の主のボタンは頁に 1 つだけにする）。
+pub fn blue_btn(label: impl Into<SharedString>) -> Div {
+    primary_shape(label).bg(hex(pal::H_INPUT)).text_color(hex(pal::ON_FILL)).hover(|s| s.bg(hex(0x34557b)))
+}
+
 /// 消す・戻せない手のボタン（.btn-danger: 赤の地に白い字）。
 pub fn danger_btn(label: impl Into<SharedString>) -> Div {
     primary_shape(label).bg(hex(pal::DANGER)).text_color(hex(pal::ON_FILL)).hover(|s| s.bg(hex(0xa52f21)))
@@ -932,6 +950,11 @@ pub fn select_box(label: impl Into<SharedString>, open: bool) -> Div {
         .hover(|s| s.border_color(hex(0xb6c6d2)))
         .child(line(label.into()).flex_1())
         .child(div().flex_none().text_size(u(10.)).text_color(hex(pal::MUTED)).child(if open { "▴" } else { "▾" }))
+}
+
+/// 上の端に色の線がある箱（確かめの窓・使用を止められたときの覆い）。線は角の丸みに沿う。
+pub fn topped(color: u32) -> Div {
+    div().rounded(u(12.)).border_t(u(4.)).border_color(hex(color)).bg(hex(pal::SURFACE)).text_color(hex(pal::INK))
 }
 
 /// 選びの並びの箱（枠・角丸 7・影・中を送る）。

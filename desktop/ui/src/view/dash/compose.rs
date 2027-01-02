@@ -12,7 +12,7 @@ use crate::model::look;
 use crate::model::vfilter::Owner;
 use crate::model::{opstab, pop as mpop};
 use crate::probe::{self, Row};
-use crate::theme::{pal, u, HEADER_H};
+use crate::theme::{head_h, pal, u};
 use crate::view::dnd::Host as _;
 use crate::view::pop::{month, MonthKey};
 use crate::view::pvparts::{self as pv, ph, pv_chip, slot, PV_ROW};
@@ -1001,7 +1001,7 @@ impl Dashboard {
             div()
                 .absolute()
                 .left(u(r.x))
-                .top(u(r.y - HEADER_H))
+                .top(u(r.y - head_h()))
                 .px(u(9.))
                 .py(u(2.))
                 .rounded(u(5.))

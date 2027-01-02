@@ -5,13 +5,14 @@
 //! - 列は見出しか「列表示」の面の行を引いて、同じまとまりの中で並べ替える
 
 use super::calc::{Calc, Cx, Pop, EDIT_BG, LEFT, RO_BG};
-use super::dash::OwnTab;
 use super::dnd::{listen, ON_LINE};
+use super::roll::{skin, ROLL};
 use crate::model::calc::{face, Face, Fold, Line, Mark, Show};
 use crate::model::calccol::{self, group_start, Col, Kind, PanelRow, View};
 use crate::probe::{self, Probes, Row};
 use crate::save;
-use crate::theme::{fs, pal, u, zoom, GAP, RADIUS};
+use crate::stops::OwnTab;
+use crate::theme::{fs, head_h, pal, u, zoom, GAP, RADIUS};
 use crate::widgets::{
     alpha, checkbox, drop_list, drop_right, drop_shadow, ghost_btn, ghost_off, hex, line, long_list, ringed, select_list, select_opt,
     text_w,
@@ -19,7 +20,7 @@ use crate::widgets::{
 use gpui::prelude::*;
 use gpui::{div, px, AnyElement, Div, Focusable, FontWeight, MouseButton, MouseDownEvent, Stateful, TextAlign, Window};
 use gpui_component::input::Input;
-use gpui_component::scroll::{Scrollbar, ScrollbarMode};
+use gpui_component::scroll::Scrollbar;
 use gpui_component::tooltip::Tooltip;
 
 /// 打つセル（行・列）。
@@ -36,7 +37,6 @@ pub(super) struct Drag {
 }
 
 const HEAD: f32 = 44.;
-const ROLL: f32 = 10.;
 const TEXT: f32 = 13.5;
 /// 自動の値の地
 const AUTO_BG: u32 = 0xeef7f6;
@@ -426,7 +426,7 @@ impl Calc {
             h.max(lines * 20. + 2.)
         };
         // 表の上にある物（見出し帯・道具の段）と、畳みの行・送り棒
-        let room = window.viewport_size().height.as_f32() / zoom() - 118. - HEAD - 30. - ROLL;
+        let room = window.viewport_size().height.as_f32() / zoom() - head_h() - 66. - HEAD - 30. - ROLL;
         let room = room - if self.explain.open { super::explain::LOW } else { 40. };
         f.lines.iter().map(|l| tall(&l.cells[k])).sum::<f32>() > room
     }
@@ -627,16 +627,6 @@ impl Calc {
         let list = list.on_mouse_down_out(self.away(&id, cx));
         d.child(div().absolute().left_0().bottom_0().size_0().child(drop_list(28., list, 3)))
     }
-}
-
-/// いつも見える送り棒（送れる先があるときだけ出る）。bg は溝の色。
-pub(super) fn skin(b: Scrollbar, bg: u32) -> Scrollbar {
-    b.mode(ScrollbarMode::Always).styles(move |s| {
-        s.track(|t| t.width(u(ROLL)).bg(hex(bg)).border_color(hex(bg)))
-            .thumb(|t| t.width(u(6.)).bg(hex(pal::FAINT)))
-            .thumb_hover(|t| t.width(u(6.)).bg(hex(pal::MUTED)))
-            .thumb_active(|t| t.width(u(6.)).bg(hex(pal::MUTED)))
-    })
 }
 
 /// 表を描く寸法（列・幅・行の高さ・横に送った量）。

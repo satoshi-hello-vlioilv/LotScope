@@ -1,6 +1,6 @@
 [package]
 name = "lotscope-ui"
-version = "3.232.0"
+version = "3.242.0"
 description = "LotScope の画面（GPUI）。今の WebView の画面（program/app/static）を段ごとに移す（段 G0 から。進め方は program/docs/GPUI_PLAN.md）"
 edition = "2021"
 rust-version = "1.100"
@@ -35,6 +35,10 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # 画像をクリップボードへ（PNG と DIB の 2 つの形。GPUI の口は PNG だけで、入れられなかったことも分からない）
 [target.'cfg(windows)'.dependencies]
 arboard = { version = "3.6", default-features = false, features = ["image-data"] }
+# 画面の印刷（print.rs）: Windows の印刷の窓と、紙へ描くところ。窓の番号は GPUI の窓から、待つのは印刷の窓の糸の返事
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Storage_Xps", "Win32_System_Memory", "Win32_UI_Controls_Dialogs"] }
+raw-window-handle = "0.6"
+futures-channel = "0.3"
 
 [dev-dependencies]
 # 撮影の道具（examples/shoot.rs）: 窓を出さずに描いて PNG にする（wgpu の描き手・試しの仕組み）

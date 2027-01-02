@@ -1,6 +1,7 @@
 //! マスタ管理（窓の全体に重ねる面。段 G7-1）: 見出しの帯（置き場の様子）・左のナビ・行で直すマスタ（一覧と右の詳細）・
 //! 保存していない変更と削除の確かめ・読めない行の面。何を見せるかは `model::master` が決める。
 
+use super::leave::{Card, Draft};
 use crate::api::api;
 use crate::model::master::{self as m, Def, Place, Put, Tab, Vals};
 use crate::probe::{self, Row};
@@ -18,7 +19,11 @@ use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
 mod ask;
+mod bed;
+mod fleet;
 mod pair;
+mod place;
+mod release;
 mod rows;
 mod sources;
 mod srcform;
@@ -106,12 +111,15 @@ enum Sure {
     Work(i64),
     /// 出している勤務体系・設備グループを消す
     Pair,
+    /// 使わなくなった PC の記録を消す・古い履歴を整理する
+    Forget(String),
+    Prune,
 }
 
 /// 上に重ねる確かめの窓。
 enum Ask {
-    /// 保存していない変更（移る先・焦点の番号・言葉）
-    Leave { go: Go, at: usize, err: String, busy: bool },
+    /// 保存していない変更（移る先・確かめの窓）
+    Leave { go: Go, card: Card },
     /// 行を消す
     Delete { id: i64, rev: Option<Value>, words: String, at: usize, busy: bool },
     /// 題・言葉・進むボタンの字
@@ -122,6 +130,8 @@ enum Ask {
 
 pub struct Master {
     pub on: bool,
+    /// 上に空ける高さ（更新の指示の帯）
+    pub under: f32,
     tab: Tab,
     me: Value,
     place: Value,
@@ -150,7 +160,7 @@ pub struct Master {
     news: Vec<String>,
     /// 列の幅（ふつう・詰めた形・余りを受ける列に要る幅。読み直すまで覚える）
     wide: HashMap<Tab, (Vec<f32>, Vec<f32>, f32)>,
-    focus: FocusHandle,
+    pub(crate) focus: FocusHandle,
     due: bool,
     roll: ScrollHandle,
     form_roll: ScrollHandle,
@@ -158,6 +168,9 @@ pub struct Master {
     src: sources::Src,
     pair: pair::Pair,
     ta: tabs::Tabs,
+    fleet: fleet::Fleet,
+    spot: place::Spot,
+    rel: release::Rel,
 }
 
 impl Master {
@@ -173,6 +186,7 @@ impl Master {
         .detach();
         Self {
             on: false,
+            under: 0.,
             tab: Tab::Equipment,
             me: Value::Null,
             place: Value::Null,
@@ -202,6 +216,9 @@ impl Master {
             src: sources::Src::default(),
             pair: pair::Pair::default(),
             ta: tabs::Tabs::default(),
+            fleet: fleet::Fleet::default(),
+            spot: place::Spot::default(),
+            rel: release::Rel::default(),
         }
     }
 
@@ -216,6 +233,15 @@ impl Master {
         }
         if self.by_tabs() {
             self.ta_load(cx);
+        }
+        if self.tab == Tab::Presence {
+            self.fl_load(cx);
+        }
+        if self.tab == Tab::Place {
+            self.sp_load(cx);
+        }
+        if self.tab == Tab::Release {
+            self.rl_load(false, cx);
         }
         let task = api(cx).get(cx, "/api/access/me", String::new());
         cx.spawn(async move |this, cx| {
@@ -251,6 +277,9 @@ impl Master {
         self.src.close();
         self.pair.close();
         self.ta.close();
+        self.fleet.close();
+        self.spot.close();
+        self.rel.close();
         (self.on, self.poll, self.edit, self.ask, self.pick, self.skips) = (false, None, None, None, None, false);
         self.news.clear();
         cx.emit(Ev::Closed);
@@ -404,6 +433,38 @@ impl Master {
             || self.ta.dirty()
     }
 
+    /// 保存していない下書き（画面の枠が、閉じる・開き直す前に聞く）。
+    pub fn drafts(&self) -> Vec<Draft> {
+        let it = Draft { name: self.dirty_name(), can: !self.down() && self.can_write(), busy: self.saving };
+        self.dirty().then_some(it).into_iter().collect()
+    }
+
+    /// 下書きを保存する（答えは drafts の busy が消えてから）。
+    pub fn keep_drafts(&mut self, cx: &mut Cx) {
+        if self.dirty() {
+            self.save(None, cx);
+        }
+    }
+
+    /// 下書きを捨てる。
+    pub fn drop_drafts(&mut self, cx: &mut Cx) {
+        self.drop_draft();
+        cx.notify();
+    }
+
+    fn drop_draft(&mut self) {
+        self.edit = None;
+        self.src.close();
+        self.pair.close();
+        self.ta.reset();
+    }
+
+    /// 出している確かめの窓を下げる（画面の枠が、代わりに全部をまとめて聞く）。
+    pub fn hush(&mut self, cx: &mut Cx) {
+        self.ask = None;
+        cx.notify();
+    }
+
     fn can_write(&self) -> bool {
         self.tab.can_write(&self.me)
     }
@@ -434,7 +495,8 @@ impl Master {
             return;
         }
         if self.dirty() {
-            self.ask = Some(Ask::Leave { go, at: 2, err: String::new(), busy: false });
+            let card = Card::new(self.what(go), vec![self.dirty_name()], !self.down() && self.can_write());
+            self.ask = Some(Ask::Leave { go, card });
             self.due = true;
             cx.notify();
         } else {
@@ -450,6 +512,9 @@ impl Master {
                 self.src.close();
                 self.pair.close();
                 self.ta.close();
+                self.fleet.close();
+                self.spot.close();
+                self.rel.close();
                 (self.src.said, self.tab, self.edit, self.sel, self.notice, self.error) = (None, t, None, None, None, None);
                 self.news.clear();
                 self.roll.set_offset(gpui::point(gpui::px(0.), gpui::px(0.)));
@@ -461,6 +526,15 @@ impl Master {
                 }
                 if self.by_tabs() {
                     self.ta_load(cx);
+                }
+                if t == Tab::Presence {
+                    self.fl_load(cx);
+                }
+                if t == Tab::Place {
+                    self.sp_load(cx);
+                }
+                if t == Tab::Release {
+                    self.rl_load(false, cx);
                 }
                 self.settle(cx);
             }
@@ -548,6 +622,8 @@ impl Master {
                             me.ta.say(sources::Mood::Wait, words);
                         } else if me.tab.pair() {
                             me.pair.say(sources::Mood::Wait, words);
+                        } else if matches!(me.tab, Tab::Place | Tab::Release) {
+                            me.sp_say(sources::Mood::Wait, words);
                         } else {
                             me.notice = Some(Notice::Wait(words));
                         }
@@ -624,9 +700,8 @@ impl Master {
     /// 保存して進むつもりが保存できなかった: 詳細の知らせへ戻す。
     fn unsaved(&mut self, cx: &mut Cx) {
         let name = self.dirty_name();
-        if let Some(Ask::Leave { err, busy, at, .. }) = &mut self.ask {
-            *err = format!("「{name}」を保存できませんでした。画面の知らせを確かめてください。");
-            (*busy, *at) = (false, 2);
+        if let Some(Ask::Leave { card, .. }) = &mut self.ask {
+            card.failed(&name);
         }
         cx.notify();
     }
@@ -709,6 +784,7 @@ impl Master {
             self.ask_key(k.key.as_str(), k.modifiers.shift, cx);
         } else if (self.tab == Tab::Sources && self.src_key(e, free, window, cx))
             || self.pair_key(k.key.as_str())
+            || self.fl_key(k.key.as_str())
             || (self.by_tabs() && self.ta_key(k.key.as_str(), free, window, cx))
         {
         } else {
@@ -820,23 +896,28 @@ impl Master {
         let size = window.viewport_size();
         let z = crate::theme::zoom();
         let (w, h) = (size.width.as_f32() / z, size.height.as_f32() / z);
-        let (w, h) = ((w * 0.96).min(1480.), (h * 0.92).min(920.));
+        // 更新の指示の帯（いちばん上）の下に置く
+        let (w, h) = ((w * 0.96).min(1480.), (h * 0.92).min(h - self.under - 16.).min(920.));
         // 狭い窓では、左のマスタの並びを少し細くして一覧に場所を回す
         let side = if w < 1300. { 198. } else { 204. };
         let right = match self.tab.def() {
             Some(def) => self.rows_page(def, w - side, window, cx),
             None if self.tab == Tab::Sources => self.src_page(w - side, window, cx),
             None if self.tab.pair() => self.pair_page(w - side, window, cx),
+            None if self.tab == Tab::Presence => self.fl_page(w - side, window, cx),
+            None if self.tab == Tab::Place => self.sp_page(window, cx),
+            None if self.tab == Tab::Release => self.rl_page(window, cx),
             None => later(self.tab.name()),
         };
         let body = div().flex().flex_1().min_h_0().child(self.nav(side, cx)).child(right.flex_1().min_w_0());
         let card = div().relative().flex().flex_col().w(u(w)).h(u(h)).rounded(u(CORNER)).bg(hex(pal::SURFACE));
         let card = card.text_color(hex(pal::INK)).text_size(u(fs::MD)).shadow(vec![drop_shadow(0., 18., 50., alpha(0x0a1e32, 0.28))]);
         let card = card.child(self.head(cx)).child(body);
-        let d = div().absolute().inset_0().occlude().flex().items_center().justify_center().bg(alpha(0x0f1e2d, 0.55));
+        let d = div().absolute().inset_0().occlude().flex().items_center().justify_center().bg(alpha(0x0f1e2d, 0.55)).pt(u(self.under));
         let d = d.track_focus(&self.focus).on_key_down(cx.listener(|me, e: &KeyDownEvent, w, cx| me.key(e, w, cx)));
         let d = d.capture_any_mouse_down(cx.listener(|me, _, _, _| me.shut = None));
-        Some(d.child(card).children(self.ask_box(cx)).into_any_element())
+        let size = (size.width.as_f32() / z, size.height.as_f32() / z);
+        Some(d.child(card).children(self.hist_box(size, cx)).children(self.ask_box(cx)).into_any_element())
     }
 
     /// 見出しの帯: 題と、置き場の様子（どこに保存されるか）。
@@ -1007,7 +1088,11 @@ impl Master {
             "page": self.tab.def().map(|d| self.rows_shown(d)),
             "sources": (self.tab == Tab::Sources).then(|| self.src_shown(cx)),
             "pair": self.tab.pair().then(|| self.pair_shown()),
+            "hist": self.hist_shown(),
             "tabs": self.ta_shown(),
+            "fleet": (self.tab == Tab::Presence).then(|| self.fl_shown(cx)),
+            "spot": (self.tab == Tab::Place).then(|| self.sp_shown(cx)),
+            "release": (self.tab == Tab::Release).then(|| self.rl_shown(cx)),
             "ask": self.ask_shown(),
         })
     }

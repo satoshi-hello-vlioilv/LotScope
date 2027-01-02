@@ -4,6 +4,7 @@ use super::sources::{said_box, Mood, Said};
 use super::*;
 use crate::model::menu::Menu;
 use crate::model::tabaccess::{self as ta, Line, Look, Put, Rules};
+use crate::view::menu::{self, Pressed};
 use crate::widgets::{checkbox_in, dashed, drop_right, ghost_btn, primary_btn, primary_btn_off};
 use gpui::MouseDownEvent;
 use gpui_component::scroll::Scrollbar;
@@ -194,18 +195,11 @@ impl Master {
     /// 見出しのタブの頁で使うキー。true なら、ここで済んだ。
     pub(super) fn ta_key(&mut self, k: &str, free: bool, window: &mut Window, cx: &mut Cx) -> bool {
         if let Some(m) = self.ta_menu() {
-            let (acts, hot) = (m.acts(), self.ta.hot);
-            let n = acts.len().max(1);
-            match k {
-                "escape" => self.ta.menu = None,
-                "down" => self.ta.hot = Some(hot.map_or(0, |h| (h + 1) % n)),
-                "up" => self.ta.hot = Some(hot.map_or(n - 1, |h| (h + n - 1) % n)),
-                "enter" | "space" => {
-                    if let Some(a) = hot.and_then(|h| acts.into_iter().nth(h)) {
-                        self.ta_put(a, window, cx);
-                    }
-                }
-                _ => {}
+            match menu::key(&m, self.ta.hot, k) {
+                Pressed::Shut => self.ta.menu = None,
+                Pressed::Move(i) => self.ta.hot = Some(i),
+                Pressed::Do(a) => self.ta_put(a, window, cx),
+                Pressed::None => {}
             }
             return true;
         }
@@ -255,7 +249,7 @@ impl Master {
         }
         let none = rows.is_empty().then(|| div().px(u(14.)).py(u(28.)).text_color(hex(pal::MUTED)).child(ta::empty(&self.ta_look())));
         let list = div().id("ta-list").flex().flex_col().min_h_0().overflow_y_scroll().track_scroll(&self.ta.roll);
-        let bar = crate::view::calctable::skin(Scrollbar::vertical(&self.ta.roll).id("ta-roll"), pal::SURFACE);
+        let bar = crate::view::roll::skin(Scrollbar::vertical(&self.ta.roll).id("ta-roll"), pal::SURFACE);
         let bar = div().absolute().top(u(HEAD)).bottom_0().right_0().w(u(ROLL)).child(bar);
         let card = div().relative().flex().flex_col().min_h_0().w(u(w)).rounded(u(10.)).border_1().border_color(hex(pal::LINE));
         let card = card.bg(hex(pal::SURFACE)).child(heads(&roles, ws)).child(list.child(body.done()).children(none)).child(bar);
@@ -434,7 +428,7 @@ impl Master {
     fn ta_pop(&self, window: &Window, cx: &mut Cx) -> Option<AnyElement> {
         let m = self.ta_menu()?;
         let high = window.viewport_size().height.as_f32() / crate::theme::zoom() * 0.5;
-        let body = crate::view::menu::rows(&m, self.ta.hot, |me: &mut Self, a, w, cx| me.ta_put(a, w, cx), cx);
+        let body = menu::rows(&m, self.ta.hot, |me: &mut Self, a, w, cx| me.ta_put(a, w, cx), cx);
         let body = body.id("ta-menu").occlude().max_h(u(high)).overflow_y_scroll();
         let body = body.on_mouse_down_out(cx.listener(|me, _: &MouseDownEvent, _, cx| {
             me.ta.shut = me.ta.menu.take();
@@ -509,7 +503,7 @@ impl Master {
             ta::people(self.ta_access()).into_iter().map(|(id, who, role, n)| json!([who, role, n, self.ta.person == Some(id)])).collect();
         let (tabs, off, ex) = ta::sums(d, &self.ta.now, self.ta_access());
         let menu = self.ta_menu().map(|m| {
-            let rows: Vec<_> = m.rows.iter().filter_map(super::sources::menu_words).collect();
+            let rows: Vec<_> = m.rows.iter().filter_map(menu::words).collect();
             json!({"head": m.head, "rows": rows})
         });
         json!({"roles": ta::roles(d), "only": self.ta.only, "rows": rows, "none": none, "people": people, "sums": [tabs, off, ex],

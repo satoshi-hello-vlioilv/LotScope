@@ -13,7 +13,7 @@ use crate::model::cardedit::{self as ce, calc, Draft, New, Opts, Side, Vm};
 use crate::model::cardform::{Item, Kind};
 use crate::model::cards;
 use crate::probe::{self, Row};
-use crate::theme::{fs, mix, pal, u, HEADER_H};
+use crate::theme::{fs, head_h, mix, pal, u};
 use crate::widgets::{
     alpha, checkbox, drop_list, drop_right, drop_shadow, ghost_btn, ghost_off, hex, line, link_btn, long_list, plain_field, pop_box,
     primary_btn, primary_btn_off, radio, ringed, select_box, select_group, select_list, select_opt,
@@ -185,7 +185,7 @@ impl ListView {
         let see = screen(w);
         if let Some(c) = self.card.at(no) {
             let (x, y, cw, ch) = c.rect;
-            c.rect = crate::model::colpanel::inside((x, y, cw.max(LEAST), ch), see, HEADER_H);
+            c.rect = crate::model::colpanel::inside((x, y, cw.max(LEAST), ch), see, head_h());
             w.focus(&c.focus.clone(), cx);
         }
         self.card.raise(no);
@@ -630,6 +630,33 @@ impl ListView {
             },
             cx,
         );
+    }
+
+    /// 保存していないデザイン。書けないデザイン（組み込み・ほかの人の物）は、名前を付けて保存するまで保存できない。
+    pub(super) fn ce_draft(&self) -> Option<super::leave::Draft> {
+        let e = self.card.edit.as_ref().filter(|e| e.d.dirty())?;
+        // 保存の答えは、置いた設計を読み直してから d に映る（誤りが無ければ、まだ待っている）
+        Some(super::leave::Draft {
+            name: format!("カードのデザイン「{}」", e.d.from.name), can: e.d.owned(), busy: e.err.is_empty()
+        })
+    }
+
+    pub(super) fn ce_keep(&mut self, cx: &mut Cx) {
+        if self.ce_draft().is_some() {
+            self.ce_save(cx);
+        }
+    }
+
+    pub(super) fn ce_hush(&mut self) {
+        if let Some(e) = &mut self.card.edit {
+            e.ask = None;
+        }
+    }
+
+    pub(super) fn ce_undo(&mut self, cx: &mut Cx) {
+        if self.card.edit.is_some() {
+            self.ce_done(Leave::End, cx);
+        }
     }
 
     fn ce_save(&mut self, cx: &mut Cx) {
@@ -1265,7 +1292,7 @@ impl ListView {
         let inside = left > x && left < x + cw;
         let end = if inside { y + ch - Self::ce_bar_high(cw) } else { see.1 };
         let dates = ce::date_cols(&self.ce_cols(), &self.cond.dates, &it.cols).len();
-        let room = end - HEADER_H - 16.;
+        let room = end - head_h() - 16.;
         // 低い窓では段の間を詰めて、送らずに全部見せる
         let gap = if Self::side_high(it, e, dates, 8.) <= room { 8. } else { 5. };
         let high = Self::side_high(it, e, dates, gap).min(room);
@@ -1274,16 +1301,16 @@ impl ListView {
         let wide = (from, from + p.unit * it.w as f32 - p.gx);
         let at = (on, on + p.at(it.y + it.h) - p.at(it.y) - p.gap);
         let top_at = |left: f32| {
-            let clear = ce::clear_of(wide, (left, left + SIDE), at, high, (HEADER_H + 8., see.1 - 8.));
-            clear.unwrap_or((on - 40.).min(end - high - 8.).max(HEADER_H + 8.))
+            let clear = ce::clear_of(wide, (left, left + SIDE), at, high, (head_h() + 8., see.1 - 8.));
+            clear.unwrap_or((on - 40.).min(end - high - 8.).max(head_h() + 8.))
         };
         // カードの頭に掛かるなら、頭の字とボタンの間へ
         let left = if inside && top_at(left) < y + HEAD { ce::between((x, cw), wide, SIDE).unwrap_or(left) } else { left };
         let top = top_at(left);
         // 掴んで動かした面は、窓の外へ出さない
         let (left, top) =
-            e.put.map_or((left, top), |(l, t)| (l.min(see.0 - SIDE - 8.).max(8.), t.min(see.1 - high - 8.).max(HEADER_H + 8.)));
-        let d = div().absolute().left(u(left)).top(u(top - HEADER_H)).w(u(SIDE)).h(u(high)).flex().flex_col().occlude();
+            e.put.map_or((left, top), |(l, t)| (l.min(see.0 - SIDE - 8.).max(8.), t.min(see.1 - high - 8.).max(head_h() + 8.)));
+        let d = div().absolute().left(u(left)).top(u(top - head_h())).w(u(SIDE)).h(u(high)).flex().flex_col().occlude();
         let d =
             d.rounded(u(10.)).border_2().border_color(hex(pal::H_INPUT)).bg(hex(pal::SURFACE)).text_size(u(13.)).text_color(hex(pal::INK));
         let d = d.shadow(vec![drop_shadow(0., 14., 40., alpha(0x0a1e2d, 0.30))]);

@@ -93,6 +93,7 @@ fn parse_times(b: &dyn ls_ui::Backend) -> Vec<Value> {
 /// 覚えを空にして画面を起こし、読み込みが済んでから手順の名前を順に押し、見せる値を返す。
 fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, Value), String> {
     scene::reset_ui_state(sc.backend.as_ref());
+    let steps = scene::before(steps)?;
     let font = ls_ui::theme::ui_font();
     let ts = Arc::new(gpui_wgpu::CosmicTextSystem::new(&font));
     let mut cx = HeadlessAppContext::with_platform(ts, Arc::new(ls_ui::Assets), gpui_platform::current_headless_renderer);
@@ -119,7 +120,12 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
     let f = frame.borrow().clone().ok_or("画面がありません")?;
     // Tab で進んだ筋書きは、いま焦点のある所の名前も（今の画面の document.activeElement と比べる）
     let tabbed = steps.iter().any(|s| s.starts_with("key:") && s.ends_with("tab"));
-    let focus = cx.update_window(win.into(), |_, window, cx| f.read(cx).dash.read(cx).focus_name(window)).unwrap_or_default();
+    let focus = cx
+        .update_window(win.into(), |_, window, cx| {
+            let me = f.read(cx);
+            Some(me.focus_name(window)).filter(|n| !n.is_empty()).unwrap_or_else(|| me.dash.read(cx).focus_name(window))
+        })
+        .unwrap_or_default();
     let focus = if tabbed { focus } else { String::new() };
     let scale = cx.update_window(win.into(), |_, window, _| window.scale_factor()).unwrap_or(1.);
     let calc = cx.update_window(win.into(), |_, window, cx| {
@@ -145,7 +151,7 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
         };
         let tips: std::collections::BTreeMap<_, _> = dash.panels.iter().map(tip).collect();
         let list = me.list().map(|l| l.read(cx).shown((w, h), cx, &mono));
-        (json!({"head": me.head(), "tips": tips, "dash": dash, "list": list, "calc": calc, "master": me.master.read(cx).shown(cx), "typed": d.typed(cx), "clip": clip, "focus": focus, "files": files}), lay)
+        (json!({"head": me.head(), "tips": tips, "dash": dash, "list": list, "calc": calc, "master": me.master.read(cx).shown(cx), "strip": me.strip_shown(cx), "appbox": me.appbox_shown(cx), "typed": d.typed(cx), "clip": clip, "focus": focus, "files": files, "printed": cx.try_global::<scene::Printed>().map(|p| p.shown(scale))}), lay)
     }))
 }
 
@@ -192,7 +198,7 @@ fn main() {
     let arg = |n: &str| args.iter().position(|a| a == n).and_then(|i| args.get(i + 1)).cloned();
     let sizes: Vec<(f32, f32)> =
         arg("--sizes").unwrap_or_else(|| "1728x1152,1536x864,1280x720".into()).split(',').filter_map(parse_size).collect();
-    let sc = scene::Scene::start();
+    let mut sc = scene::Scene::start();
     let mut by_size = serde_json::Map::new();
     let mut layout = serde_json::Map::new();
     let mut failed = 0;
@@ -213,8 +219,13 @@ fn main() {
     if let Some(file) = arg("--acts") {
         let doc: Value =
             serde_json::from_slice(&std::fs::read(&file).expect("筋書きの表が読めません")).expect("筋書きの表が JSON ではありません");
-        for size in doc["sizes"].as_array().into_iter().flatten().filter_map(Value::as_str) {
+        for (i, size) in doc["sizes"].as_array().into_iter().flatten().filter_map(Value::as_str).enumerate() {
             let Some((w, h)) = parse_size(size) else { continue };
+            // 大きさごとに場面を起こし直す（Web の側と同じ）。使い回すと、前の大きさの筋書きが手元へ写したマスタが残り、
+            // 「まだ写していない」から始まらない
+            if i > 0 {
+                sc = scene::Scene::start();
+            }
             let mut by_act = serde_json::Map::new();
             for a in doc["acts"].as_array().into_iter().flatten() {
                 let name = a["name"].as_str().unwrap_or("").to_string();

@@ -1,13 +1,16 @@
 //! 見出し帯（今の画面の header: 名前と版・タブ・状態の札・自分の札・マスタ管理・アプリ・終了）。寸法と色は app.css・lotlist.css と同じ。
 //! タブが帯に入りきらないときは、今の画面の fitTabs と同じ順に詰める（そのまま → 詰めた形 → 後ろのタブを「ほか N ▾」へ）。
 
+use crate::model::notice::{self, Kind};
 use crate::model::screen::{Head, Status};
 use crate::model::tabs::{Role, Tab};
-use crate::probe::{self, Row};
+use crate::probe::Row;
+use crate::stops::hold;
 use crate::theme::{fs, head as hc, pal, u, HEADER_H};
 use crate::widgets::{alpha, hex, icon, text_w, white};
 use gpui::prelude::*;
-use gpui::{div, linear_color_stop, linear_gradient, rgb, AnyElement, FontWeight, Window};
+use gpui::{div, linear_color_stop, linear_gradient, rgb, AnyElement, Div, FocusHandle, FontWeight, Window};
+use gpui_component::tooltip::Tooltip;
 
 /// タブの並びの寸法（左の外の余白・タブの間・タブの左右の余白・印の幅〈印 15px と字との間 7px。印を出さない形は 0〉）。
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -70,7 +73,7 @@ pub fn fit(avail: f32, win_w: f32, names: &[f32], selected: Option<usize>, more:
 
 /// 状態の札の字（データ元・接続・動き）。narrow（1440 以下）は「データ元: 」を消す。
 fn pills(h: &Head, narrow: bool) -> [String; 3] {
-    [if narrow { h.route.clone() } else { format!("データ元: {}", h.route) }, "接続 ●".into(), h.status.word().into()]
+    [if narrow { h.route.clone() } else { format!("データ元: {}", h.route) }, notice::link(h.linked).0.into(), h.status.word().into()]
 }
 
 /// 右の組の幅（状態の札・区切り・自分の札・マスタ管理・アプリ・終了と、その間）。
@@ -84,43 +87,183 @@ fn right_w(window: &Window, h: &Head, narrow: bool) -> f32 {
     8. + parts.iter().sum::<f32>() + 8. * (parts.len() - 1) as f32
 }
 
-/// タブを押したときにする事（画面の名前を渡す）
-pub type OnTab = std::rc::Rc<dyn Fn(&str, &mut Window, &mut gpui::App)>;
-
-/// 見出し帯のボタンを押したときにする事
-pub type OnPress = std::rc::Rc<dyn Fn(&mut Window, &mut gpui::App)>;
-
-/// 見出し帯で押せる物の先。
-pub struct Acts {
-    pub tab: OnTab,
-    pub master: OnPress,
+/// 帯の中の、タブの詰め方。
+pub struct Room {
+    pub m: TabMetrics,
+    /// 帯に入りきらないタブの番号
+    pub away: Vec<usize>,
+    /// 付け替えた名前の幅の上限
+    name_max: f32,
 }
 
-/// 見出し帯。joined: 2 段目のある画面（一覧）を選んでいる。can: 開ける画面か（まだ移していないタブは押しても替わらない）
-pub fn render(
-    h: &Head,
-    (selected, joined): (&str, bool),
-    win_w: f32,
-    window: &Window,
-    acts: Acts,
-    can: &dyn Fn(&str) -> bool,
-) -> AnyElement {
-    let (on_tab, on_master) = (acts.tab, acts.master);
+/// 名前と版の幅。
+fn brand_w(h: &Head, narrow: bool, window: &Window) -> f32 {
+    let (name, ver) = (text_w(window, &h.name, fs::XL, true), text_w(window, &badge_words(h), 11., true) + 14. + tag_w(h, window));
+    if narrow {
+        name.max(ver)
+    } else {
+        (name + 8. + ver).max(text_w(window, &h.subtitle, 12., false))
+    }
+}
+
+/// 版の横の札の色（地・字）。
+fn tag_color(k: Kind) -> (u32, u32) {
+    match k {
+        Kind::Ready => (pal::OK, pal::ON_FILL),
+        Kind::Recommend => (pal::INPUT_SOFT, pal::H_INPUT),
+        Kind::Old => (pal::ACCENT, pal::ACCENT_INK),
+    }
+}
+
+/// 版の横の札の幅（前の空きも）。
+fn tag_w(h: &Head, window: &Window) -> f32 {
+    h.tag.as_ref().map_or(0., |t| TAG_GAP + 12. + text_w(window, &t.words, 11., true))
+}
+
+const TAG_GAP: f32 = 6.;
+
+fn badge_words(h: &Head) -> String {
+    format!("VER{}", h.version)
+}
+
+/// 帯の左右の余白。
+fn side(narrow: bool) -> f32 {
+    if narrow {
+        12.
+    } else {
+        18.
+    }
+}
+
+/// タブを帯に収める。edit: 名前を直している画面と、その欄の幅。
+pub fn room(h: &Head, selected: &str, win_w: f32, window: &Window, edit: Option<(&str, f32)>) -> Room {
     let narrow = win_w <= 1440.;
-    let side = if narrow { 12. } else { 18. };
-    let name_w = text_w(window, &h.name, fs::XL, true);
-    let ver = format!("VER{}", h.version);
-    let badge_w = text_w(window, &ver, 11., true) + 14.;
-    let brand_w = if narrow { name_w.max(badge_w) } else { (name_w + 8. + badge_w).max(text_w(window, &h.subtitle, 12., false)) };
-    let avail = win_w - 2. * side - brand_w - right_w(window, h, narrow);
+    let avail = win_w - 2. * side(narrow) - brand_w(h, narrow, window) - right_w(window, h, narrow);
+    // 付け替えた長い名前は「…」で切る（.is-renamed .tab-name の max-width）
+    let name_max = fs::MD
+        * if narrow {
+            6.5
+        } else if win_w <= 1680. {
+            8.
+        } else {
+            9.
+        };
+    let least = fs::MD * 6.5;
     // 計算のタブには、取り込んだロットの札が付く
     let lot_w = if h.lot.is_empty() { 0. } else { LOT_GAP + 2. * LOT_PAD + text_w(window, &h.lot, fs::SM, true) };
-    let names: Vec<f32> =
-        h.tabs.iter().map(|t| text_w(window, &t.name, fs::MD, true) + if t.screen == "calc" { lot_w } else { 0. }).collect();
+    let width = |t: &Tab, max: f32| match edit {
+        Some((s, w)) if s == t.screen => w,
+        _ => {
+            let w = text_w(window, &t.name, fs::MD, true);
+            (if t.renamed { w.min(max) } else { w }) + if t.screen == "calc" { lot_w } else { 0. }
+        }
+    };
     let sel = h.tabs.iter().position(|t| t.screen == selected);
-    let (tight, hidden) = fit(avail, win_w, &names, sel, |n| text_w(window, &format!("ほか {n} ▾"), fs::MD, true));
-    let m = metrics(win_w, tight);
+    let try_fit = |max: f32| {
+        let names: Vec<f32> = h.tabs.iter().map(|t| width(t, max)).collect();
+        let (tight, away) = fit(avail, win_w, &names, sel, |n| text_w(window, &more(n).name, fs::MD, true));
+        Room { m: metrics(win_w, tight), away, name_max: max }
+    };
+    let first = try_fit(name_max);
+    if first.away.is_empty() || !h.tabs.iter().any(|t| t.renamed) {
+        return first;
+    }
+    // 付け替えた名前をもう少し切れば全部並ぶなら、「ほか」へ隠さずに切る（どの画面も 1 手で開ける）
+    let less = |i: i32| Some(name_max - 4. * i as f32).filter(|max| *max >= least);
+    (1..).map_while(less).map(try_fit).find(|r| r.away.is_empty()).unwrap_or(first)
+}
 
+/// 「ほか N ▾」の札。
+pub fn more(n: usize) -> Tab {
+    Tab { name: format!("ほか {n} ▾"), ..Tab::default() }
+}
+
+/// タブの並びの箱。
+pub fn nav(m: TabMetrics) -> Div {
+    div().flex().items_end().h_full().gap(u(m.gap)).ml(u(m.margin)).mr_auto().flex_shrink(1.).min_w_0()
+}
+
+/// タブ 1 枚の形。on: 選んでいる・joined: 2 段目のある画面（一覧）を選んでいる。edit: 名前を直している欄（名前の代わりに置く）。
+pub fn tab(h: &Head, t: &Tab, (on, joined): (bool, bool), room: &Room, edit: Option<AnyElement>) -> Div {
+    let m = room.m;
+    let d = div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .h(u(40.))
+        .px(u(m.pad))
+        .rounded_tl(u(9.))
+        .rounded_tr(u(9.))
+        .text_size(u(fs::MD))
+        .font_weight(FontWeight::BOLD)
+        .whitespace_nowrap();
+    let d = if m.icon > 0. && !t.screen.is_empty() {
+        d.gap(u(ICON_GAP)).child(icon(
+            t.icon.into(),
+            ICON,
+            if on { hex(if joined { pal::ON_FILL } else { pal::INK }) } else { white(0.82) },
+        ))
+    } else {
+        d
+    };
+    // 選んだタブにも hover を付けておく: 外すと指の印の見張りも外れ、次に選びが移ったとき、古い印のまま白い字で残る
+    let d = if on && joined {
+        // 一覧の画面: 2 段目の帯へつながる（上に青緑の線）
+        d.border_t(u(3.)).pb(u(3.)).border_color(hex(hc::JOIN)).text_color(hex(pal::ON_FILL)).hover(|s| s)
+    } else if on {
+        d.bg(hex(hc::TAB_SEL)).text_color(hex(pal::INK)).hover(|s| s)
+    } else {
+        d.bg(white(0.08)).text_color(white(0.82)).hover(|s| s.bg(white(0.18)).text_color(hex(pal::ON_FILL)))
+    };
+    if let Some(e) = edit {
+        d.child(e)
+    } else if t.renamed {
+        d.child(div().max_w(u(room.name_max)).overflow_hidden().text_ellipsis().child(t.name.clone()))
+    } else {
+        let lot = (t.screen == "calc" && !h.lot.is_empty()).then(|| {
+            let d = div().ml(u(LOT_GAP)).px(u(LOT_PAD)).rounded(u(999.)).text_size(u(fs::SM)).line_height(u(20.));
+            if on { d.bg(hex(hc::LOT_BG)).text_color(hex(pal::H_INPUT)) } else { d.bg(white(0.16)) }.child(h.lot.clone())
+        });
+        d.child(t.name.clone()).children(lot)
+    }
+}
+
+/// 見出し帯のボタン（タブのほか）
+#[derive(Clone, Copy)]
+pub enum Btn {
+    /// 版の札（更新履歴）
+    Ver,
+    /// 版の横の札（更新あり など）
+    New,
+    /// 自分の権限
+    Me,
+    Master,
+    /// 「アプリ ▾」
+    App,
+    /// 終了
+    Quit,
+}
+
+/// 見出し帯のボタンを押したときにする事
+pub type OnPress = std::rc::Rc<dyn Fn(Btn, &mut Window, &mut gpui::App)>;
+
+/// 見出し帯（nav: タブの並び・tips: 権限の札と「アプリ」の説明。面を開いている間は、版の札の説明も出さない）。
+pub fn render(
+    h: &Head,
+    win_w: f32,
+    nav: Div,
+    tips: Option<[String; 2]>,
+    press: OnPress,
+    stop: &dyn Fn(&'static str) -> FocusHandle,
+) -> AnyElement {
+    let narrow = win_w <= 1440.;
+    let [me_tip, app_tip] = tips.map_or([None, None], |t| t.map(Some));
+    let hand = |d: Div, id: &'static str, b: Btn, tip: Option<String>| {
+        let press = press.clone();
+        let d = hold(d.id(id), &stop(id), pal::ACCENT).cursor_pointer().on_click(move |_, w, cx| press(b, w, cx));
+        let d = d.when_some(tip, |d, t| d.tooltip(move |w, cx| Tooltip::new(t.clone()).build(w, cx)));
+        Row::new(div().flex_none()).child(d, Some(id.into())).done()
+    };
     let badge = div()
         .flex_none()
         .px(u(6.))
@@ -134,7 +277,19 @@ pub fn render(
         .line_height(u(11.))
         .font_weight(FontWeight::BOLD)
         .opacity(0.7)
-        .child(ver);
+        .hover(|s| s.opacity(1.).bg(white(0.2)))
+        .focus_visible(|s| s.opacity(1.))
+        .child(badge_words(h));
+    let quiet = me_tip.is_some();
+    let ver_tip = quiet.then(|| "更新履歴を開く".into());
+    let badge = hand(badge, "verBadge", Btn::Ver, ver_tip);
+    let new = h.tag.as_ref().map(|t| {
+        let (bg, ink) = tag_color(t.kind);
+        let d = div().flex_none().px(u(6.)).py(u(3.)).rounded(u(4.)).bg(hex(bg)).text_color(hex(ink));
+        let d = d.text_size(u(11.)).line_height(u(11.)).font_weight(FontWeight::BOLD).whitespace_nowrap().child(t.words.clone());
+        hand(d, "verNew", Btn::New, Some(t.tip.clone()).filter(|t| quiet && !t.is_empty()))
+    });
+    let badge = div().flex().flex_none().items_center().gap(u(TAG_GAP)).child(badge).children(new);
     let title = div().text_size(u(fs::XL)).line_height(u(25.2)).font_weight(FontWeight::BOLD).whitespace_nowrap().child(h.name.clone());
     let brand = if narrow {
         div().flex().flex_col().flex_none().child(badge).child(title)
@@ -157,66 +312,6 @@ pub fn render(
             )
     };
 
-    let tab = |t: &Tab, mark: bool| {
-        let on = t.screen == selected;
-        let d = div()
-            .flex()
-            .flex_none()
-            .items_center()
-            .h(u(40.))
-            .px(u(m.pad))
-            .rounded_tl(u(9.))
-            .rounded_tr(u(9.))
-            .text_size(u(fs::MD))
-            .font_weight(FontWeight::BOLD)
-            .whitespace_nowrap();
-        let d = if mark && m.icon > 0. {
-            d.gap(u(ICON_GAP)).child(icon(
-                t.icon.into(),
-                ICON,
-                if on { hex(if joined { pal::ON_FILL } else { pal::INK }) } else { white(0.82) },
-            ))
-        } else {
-            d
-        };
-        // 選んだタブにも hover を付けておく: 外すと指の印の見張りも外れ、次に選びが移ったとき、古い印のまま白い字で残る
-        let d = if on && joined {
-            // 一覧の画面: 2 段目の帯へつながる（上に青緑の線）
-            let bar = div().absolute().top_0().left_0().right_0().h(u(3.)).bg(hex(hc::JOIN)).rounded_t(u(9.));
-            d.relative().text_color(hex(pal::ON_FILL)).child(bar).hover(|s| s)
-        } else if on {
-            d.bg(hex(hc::TAB_SEL)).text_color(hex(pal::INK)).hover(|s| s)
-        } else {
-            d.bg(white(0.08)).text_color(white(0.82)).hover(|s| s.bg(white(0.18)).text_color(hex(pal::ON_FILL)))
-        };
-        if t.renamed {
-            d.child(div().max_w(u(fs::MD * 9.)).overflow_hidden().text_ellipsis().child(t.name.clone()))
-        } else {
-            let lot = (t.screen == "calc" && !h.lot.is_empty()).then(|| {
-                let d = div().ml(u(LOT_GAP)).px(u(LOT_PAD)).rounded(u(999.)).text_size(u(fs::SM)).line_height(u(20.));
-                if on { d.bg(hex(hc::LOT_BG)).text_color(hex(pal::H_INPUT)) } else { d.bg(white(0.16)) }.child(h.lot.clone())
-            });
-            d.child(t.name.clone()).children(lot)
-        }
-    };
-    let mut nav = Row::new(div().flex().items_end().h_full().gap(u(m.gap)).ml(u(m.margin)).mr_auto().flex_shrink(1.).min_w_0());
-    for (i, t) in h.tabs.iter().enumerate() {
-        if !hidden.contains(&i) {
-            let (go, to) = (on_tab.clone(), t.screen.clone());
-            let on = can(&to);
-            let id = probe::id("tab", Some(&t.screen));
-            let e = tab(t, true).id(id.clone());
-            nav = nav.child(e.when(on, |e| e.cursor_pointer().on_click(move |_, window, cx| go(&to, window, cx))), Some(id));
-        }
-    }
-    if !hidden.is_empty() {
-        let more =
-            Tab {
-                screen: String::new(), name: format!("ほか {} ▾", hidden.len()), renamed: false, icon: crate::model::tabs::Icon::Grp
-            };
-        nav = nav.child(tab(&more, false), None);
-    }
-
     let ps = pills(h, narrow);
     let mut hstat = div()
         .flex()
@@ -232,6 +327,7 @@ pub fn render(
         let mut pill = div().px(u(10.)).py(u(3.)).text_size(u(fs::SM)).whitespace_nowrap();
         pill = match i {
             0 if h.paste => pill.bg(hex(pal::ACCENT)).text_color(hex(pal::ACCENT_INK)).rounded_l(u(999.)),
+            1 if !h.linked => pill.bg(alpha(pal::DANGER, 0.5)).text_color(hex(pal::ON_FILL)),
             1 => pill.text_color(hex(hc::CONN_OK)),
             2 if !matches!(h.status, Status::Idle | Status::Stop) => {
                 let pill = pill.rounded_r(u(999.));
@@ -246,7 +342,13 @@ pub fn render(
         if i > 0 {
             pill = pill.border_l_1().border_color(white(0.18));
         }
-        hstat = hstat.child(pill.child(p.clone()));
+        let pill = pill.child(p.clone());
+        hstat = if i == 1 {
+            let tip = notice::link(h.linked).1;
+            hstat.child(pill.id("conn").tooltip(move |w, cx| Tooltip::new(tip).build(w, cx)))
+        } else {
+            hstat.child(pill)
+        };
     }
     let role_line = match h.role {
         Role::Dev => hex(hc::ROLE_DEV),
@@ -265,7 +367,9 @@ pub fn render(
         .text_color(hex(pal::ON_FILL))
         .text_size(u(fs::SM))
         .whitespace_nowrap()
+        .hover(|s| s.bg(white(0.18)))
         .child(h.role_name.clone());
+    let me = hand(me, "meChip", Btn::Me, me_tip);
     let ghost = |label: &str| {
         div()
             .flex()
@@ -299,6 +403,7 @@ pub fn render(
         .opacity(0.85)
         .hover(|s| s.bg(hex(pal::DANGER)).border_color(hex(pal::DANGER)).opacity(1.))
         .child("終了");
+    let quit = hand(quit, "quitBtn", Btn::Quit, Some("アプリを終了します（保存していない変更があれば聞きます）".into()));
     let mut right = div()
         .flex()
         .flex_none()
@@ -309,8 +414,7 @@ pub fn render(
         .child(div().w(u(1.)).h(u(22.)).mx(u(6.)).bg(white(0.22)))
         .child(me);
     if h.master {
-        let b = ghost("マスタ管理").id("masterBtn").cursor_pointer().on_click(move |_, w, cx| on_master(w, cx));
-        right = right.child(crate::probe::Row::new(div()).child(b, Some("masterBtn".into())).done());
+        right = right.child(hand(ghost("マスタ管理"), "masterBtn", Btn::Master, None));
     }
     let mut app = ghost("アプリ ▾").relative();
     if h.app_dot {
@@ -329,18 +433,18 @@ pub fn render(
                 .child(div().size(u(9.)).rounded(u(999.)).bg(hex(pal::ACCENT))),
         );
     }
-    right = right.child(app).child(quit);
+    right = right.child(hand(app, "appBtn", Btn::App, app_tip)).child(quit);
 
     div()
         .flex()
         .flex_none()
         .items_center()
         .h(u(HEADER_H))
-        .px(u(side))
+        .px(u(side(narrow)))
         .bg(linear_gradient(110., linear_color_stop(rgb(pal::HEAD_FROM), 0.), linear_color_stop(rgb(pal::HEAD_TO), 1.)))
         .text_color(hex(pal::ON_FILL))
         .child(brand)
-        .child(nav.done())
+        .child(nav)
         .child(right)
         .into_any_element()
 }

@@ -4,6 +4,7 @@
 //! 設備を替えると、その設備の覚え（条件・並び・表示列…）に入れ替わる。検索の字はそのまま（同じロットを、設備を替えて探せる）。
 //! ファイルが見つからない・共有に届かない間は、間を空けて探し直し、見つかりしだい開く。
 
+use super::lift::Lift;
 use super::list::ListView;
 use crate::api::api;
 use crate::memo;
@@ -23,18 +24,6 @@ type Cx<'a> = Context<'a, ListView>;
 const PATIENCE: Duration = Duration::from_secs(30);
 const HEAL_FAST: Duration = Duration::from_secs(3);
 const HEAL: Duration = Duration::from_secs(10);
-/// 引き始める指の動き
-const START: f32 = 5.;
-
-/// つかんだ札。
-struct Lift {
-    key: String,
-    from: f32,
-    /// 引き始めたか・置く所（並びの番号の前）
-    on: bool,
-    to: Option<usize>,
-}
-
 /// 実績の設備の状態（ほかの元では使わない）。
 pub(super) struct Equipment {
     got: Option<Equips>,
@@ -59,14 +48,9 @@ impl Equipment {
         self.got.is_none()
     }
 
-    /// 差し込む線を出す所（並びの番号の前）。
-    pub(super) fn to(&self) -> Option<usize> {
-        self.lift.as_ref().filter(|l| l.on)?.to
-    }
-
-    /// 引いている札か。
-    pub(super) fn lifted(&self, key: &str) -> bool {
-        self.lift.as_ref().is_some_and(|l| l.on && l.key == key)
+    /// 引いている札（差し込む線と、薄くする札のため）。
+    pub(super) fn lift(&self) -> Option<&Lift> {
+        self.lift.as_ref()
     }
 }
 
@@ -303,8 +287,14 @@ impl ListView {
     /// 札を押し下げた（引き始めるかは、指の動きで決まる）。
     pub(super) fn equip_grab(&mut self, key: &str, x: f32, cx: &mut Cx) {
         self.equip.dragged = false;
-        self.equip.lift = Some(Lift { key: key.into(), from: x, on: false, to: None });
+        self.equip.lift = Some(Lift::new(key, x));
         cx.notify();
+    }
+
+    /// つかんだ札を、並べ替えずに戻す。つかんでいれば true。
+    pub fn equip_let_go(&mut self, cx: &mut Cx) -> bool {
+        cx.notify();
+        self.equip.lift.take().is_some()
     }
 
     /// 札を引いている間の指の受け（画面のどこでも）。
@@ -320,25 +310,20 @@ impl ListView {
     /// 指の下の置く所: 見えている札の真ん中より左なら、その前。引いた札の前後（動かない所）なら無し。
     fn equip_drag(&mut self, x: f32, cx: &mut Cx) {
         let (Some(l), Some(e)) = (&mut self.equip.lift, &self.equip.got) else { return };
-        if !l.on && (x - l.from).abs() < START {
-            return;
-        }
-        l.on = true;
         let mid = |n: &str| cx.try_global::<Probes>()?.0.get(probe::id("eq", Some(n)).as_ref()).map(|b| b.center().x.as_f32());
-        let seen: Vec<(usize, f32)> = e.list.iter().enumerate().filter_map(|(i, c)| Some((i, mid(&c.name)?))).collect();
-        let at = seen.iter().find(|c| x < c.1).map(|c| c.0).or(seen.last().map(|c| c.0 + 1));
-        let from = e.list.iter().position(|c| c.key == l.key);
-        l.to = at.filter(|at| from.is_some_and(|f| *at != f && *at != f + 1));
-        cx.notify();
+        let mids: Vec<(usize, f32)> = e.list.iter().enumerate().filter_map(|(i, c)| Some((i, mid(&c.name)?))).collect();
+        if l.drag(x, &mids, e.list.iter().position(|c| c.key == l.key)) {
+            cx.notify();
+        }
     }
 
     fn equip_drop(&mut self, cx: &mut Cx) {
         let Some(l) = self.equip.lift.take() else { return };
-        self.equip.dragged = l.on;
+        self.equip.dragged = l.on();
         cx.notify();
         let from = self.equip.got.as_ref().and_then(|e| e.list.iter().position(|c| c.key == l.key));
-        if let (Some(to), Some(from)) = (l.to, from) {
-            self.put_order(&l.key, if to > from { to - 1 } else { to }, cx);
+        if let Some(to) = from.and_then(|f| l.land(f)) {
+            self.put_order(&l.key, to, cx);
         }
     }
 

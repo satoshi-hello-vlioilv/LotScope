@@ -106,6 +106,7 @@
 - `formula-parity.mjs`（版 3.38.0）: 画面の式の答えを出す。
 - `formula-regex-js.mjs`（版 3.113.0）: 式の正規表現を画面の JavaScriptが読めるか。
 - `gpui-calc-check.mjs`（版 3.227.0）: GPUI の転写・ピッチ計算の見せる値を、今の Web の画面の DOM の字と突き合わせる。
+- `gpui-head-check.mjs`（版 3.238.0）: GPUI の見出しの帯の見せる値を、今の Web の画面の DOM の字と突き合わせる。
 - `gpui-list-check.mjs`（版 3.199.0）: GPUI の一覧の見せる値を、今の Web の画面の DOM の字と突き合わせる。
 - `gpui-master-check.mjs`（版 3.229.0）: GPUI のマスタ管理の見せる値を、今の Web の画面の DOM の字と突き合わせる。
 - `gpui-vm-check.mjs`（版 3.156.0）: GPUI の画面の見せる値を、今の Web の画面の DOM の字と突き合わせる。

@@ -389,6 +389,7 @@
   {"name": "実績: CR2 で並べ替え・条件・検索", "steps": ["tab=work", "eq=CR2", "lh=作業者", "type:llSearch=L0"]},
   {"name": "実績: 設備ごとに並べ替えを覚える", "steps": ["tab=work", "eq=CR2", "lh=作業者", "eq=CR1", "eq=CR2"]},
   {"name": "実績: タブを引いて並べ替える", "steps": ["tab=work", "dnd:eq=CR2>eq=ANF"]},
+  {"name": "実績: タブを引いている途中の Esc でやめる", "steps": ["tab=work", "hold:eq=CR2>eq=ANF", "key:escape", "eq=CR1"]},
   {"name": "実績: 日ごとにまとめる", "steps": ["tab=work", "wk-mode=day"]},
   {"name": "実績: 日＋直ごとにまとめる", "steps": ["tab=work", "wk-mode=dayshift"]},
   {"name": "実績: 0 件の日を出さない", "steps": ["tab=work", "wk-mode=dayshift", "wk-zero"]},

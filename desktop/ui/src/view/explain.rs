@@ -14,7 +14,7 @@ use crate::model::raster::{self, SKY};
 use crate::model::solid::{untangle, Eye, Kind, Scene, Side, Tag};
 use crate::probe::{self, Row};
 use crate::theme::{fs, pal, u, zoom};
-use crate::widgets::{alpha, drop_list, drop_shadow, hex, line, long_list, rows_high, select_box, select_list, select_opt, text_w};
+use crate::widgets::{alpha, drop_list, drop_shadow, hex, line, long_list, rich, rows_high, select_box, select_list, select_opt, text_w};
 use gpui::prelude::*;
 use gpui::{
     div, px, AnyElement, App, Bounds, Div, FontWeight, MouseButton, MouseDownEvent, Pixels, RenderImage, ScrollEvent, ScrollHandle,
@@ -459,7 +459,7 @@ impl Calc {
         if !open {
             return field;
         }
-        let (need, high) = (26. * all.len() as f32, rows_high(window, crate::theme::HEADER_H, 40.).min(26. * 12.));
+        let (need, high) = (26. * all.len() as f32, rows_high(window, crate::theme::head_h(), 40.).min(26. * 12.));
         let mut l = Row::new(div().flex().flex_col());
         for (i, (no, t)) in all.into_iter().enumerate() {
             let o = select_opt(t, no == s.now).id(("x-view-opt", i)).cursor_pointer().on_click(cx.listener(move |me, _, _, cx| {
@@ -512,7 +512,7 @@ impl Calc {
             .overflow_y_scroll()
             .track_scroll(&self.explain.menu_roll)
             .child(div().p(u(8.)).pr(u(12.)).child(list.child(note, None).done()));
-        let bar = super::calctable::skin(Scrollbar::vertical(&self.explain.menu_roll).id("x-menu-roll"), pal::SURFACE_1);
+        let bar = super::roll::skin(Scrollbar::vertical(&self.explain.menu_roll).id("x-menu-roll"), pal::SURFACE_1);
         d.child(list).child(div().absolute().inset_0().child(bar)).into_any_element()
     }
 
@@ -721,7 +721,7 @@ impl Calc {
         }
         let list = div().id("x-text").size_full().overflow_y_scroll().track_scroll(&self.explain.text_roll);
         let list = list.child(div().pl(u(14.)).pr(u(16.)).pt(u(10.)).pb(u(12.)).child(d));
-        let bar = super::calctable::skin(Scrollbar::vertical(&self.explain.text_roll).id("x-text-roll"), pal::SURFACE);
+        let bar = super::roll::skin(Scrollbar::vertical(&self.explain.text_roll).id("x-text-roll"), pal::SURFACE);
         let out = div().relative().flex_none().w(u(TEXT)).h_full().border_l_1().border_color(hex(pal::LINE_SOFT));
         out.text_size(u(fs::SM)).line_height(u(19.5)).child(list).child(div().absolute().inset_0().child(bar))
     }
@@ -935,19 +935,6 @@ fn mark_el(s: Sign) -> Div {
         Sign::Glass => box_(14., 9.).border_1().border_color(hex(tint::RIM_INNER)).bg(alpha(tint::GLASS_OUTER, 0.35)),
         Sign::Divider => box_(3., 12.).bg(hex(pal::H_XFER)),
     }
-}
-
-/// \u{1} で囲んだ所を太くした文。
-fn rich(t: &str) -> gpui::StyledText {
-    let (mut all, mut marks) = (String::new(), vec![]);
-    for (i, p) in t.split('\u{1}').enumerate() {
-        let from = all.len();
-        all.push_str(p);
-        if i % 2 == 1 {
-            marks.push((from..all.len(), gpui::HighlightStyle { font_weight: Some(FontWeight::EXTRA_BOLD), ..Default::default() }));
-        }
-    }
-    gpui::StyledText::new(all).with_highlights(marks)
 }
 
 /// 説明の中の小さな表。列は見出しと値のうち長い方に合わせる（見出しも値も 1 段）。

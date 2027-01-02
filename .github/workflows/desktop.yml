@@ -359,7 +359,7 @@ jobs:
           $code = $LASTEXITCODE
           if (Test-Path "$env:RUNNER_TEMP\gpui\diag-windows.json") {
             $r = Get-Content "$env:RUNNER_TEMP\gpui\diag-windows.json" -Raw -Encoding utf8 | ConvertFrom-Json
-            Write-Host ("GPUI_DIAG ok={0} first_frame={1}ms settled={2}ms font={3} installed={4} regular_w={5} bold_w={6} scale={7} shot={8}" -f $r.ok, $r.ms.first_frame, $r.ms.settled, $r.font.family, $r.font.installed, $r.font.regular_w, $r.font.bold_w, $r.scale_factor, ($r.shot | ConvertTo-Json -Compress))
+            Write-Host ("GPUI_DIAG ok={0} first_frame={1}ms settled={2}ms font={3} installed={4} regular_w={5} bold_w={6} scale={7} shot={8} print={9}" -f $r.ok, $r.ms.first_frame, $r.ms.settled, $r.font.family, $r.font.installed, $r.font.regular_w, $r.font.bold_w, $r.scale_factor, ($r.shot | ConvertTo-Json -Compress), ($r.print | ConvertTo-Json -Compress))
           }
           exit $code
       - name: GPUI の自己診断を成果物に

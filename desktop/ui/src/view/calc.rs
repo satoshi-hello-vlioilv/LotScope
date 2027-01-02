@@ -378,7 +378,7 @@ impl Calc {
         let d = d.track_scroll(&self.left_roll);
         let d = d.child(self.search_card(window, cx)).child(info_card(&self.s.infos(), tight(window)));
         let d = d.child(self.cond_card(window, cx)).child(self.kpi_card(if tight(window) { 6. } else { 10. }));
-        let bar = super::calctable::skin(Scrollbar::vertical(&self.left_roll).id("calc-left-roll"), pal::BG);
+        let bar = super::roll::skin(Scrollbar::vertical(&self.left_roll).id("calc-left-roll"), pal::BG);
         let bar = div().absolute().top_0().bottom_0().left(u(LEFT)).w(u(GAP)).child(bar);
         div().relative().flex_none().w(u(LEFT)).h_full().child(d).child(bar).into_any_element()
     }
@@ -494,7 +494,7 @@ impl Calc {
             };
             l = l.child(o, Some(gpui::SharedString::from(format!("opt:foundEquipment|{}", f.key))));
         }
-        let high = rows_high(window, crate::theme::HEADER_H, 40.).min(26. * 12.);
+        let high = rows_high(window, crate::theme::head_h(), 40.).min(26. * 12.);
         // 全部入るときは送り棒の溝を空けず、選んだ行の色を右の端まで伸ばす
         let l = div().id("found-opts").child(l.done());
         let l = if need > high { long_list(l, &self.pop_roll, high) } else { div().child(l) };

@@ -79,6 +79,12 @@ pub fn chosen(d: &Value, sel: Option<usize>, purpose: &str) -> Option<String> {
     (!path.is_empty()).then(|| path.into())
 }
 
+/// 選ぶフォルダに「使える場所」の印が付いているか。
+pub fn marked(d: &Value, sel: Option<usize>) -> bool {
+    let e = sel.and_then(|i| arr(&d["entries"]).get(i)).filter(|e| e["dir"] == true).unwrap_or(d);
+    e["mark"]["tone"] == "ok"
+}
+
 /// 開いた所でファイルを選んでおく行。
 pub fn preset(d: &Value) -> Option<usize> {
     let f = s(d, "file");

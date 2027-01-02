@@ -5,7 +5,7 @@
 //! 窓の絵を直に読み戻すので、ほかの窓が重なっていても、窓が画面の外にはみ出していても、画面のとおりに写る。
 
 use crate::api::api;
-use crate::{probe::Probes, save};
+use crate::{print, probe::Probes, save};
 use gpui::{point, px, AnyWindowHandle, App, AsyncApp, Global, MouseMoveEvent, PlatformInput, SharedString, Task, Window};
 use image::RgbaImage;
 use std::time::{Duration, Instant};
@@ -15,6 +15,8 @@ use std::time::{Duration, Instant};
 pub enum To {
     Clip,
     File,
+    /// 用紙 1 枚に
+    Print,
 }
 
 /// 写す頼み（ダッシュボードが出し、画面の根が受ける）。
@@ -41,12 +43,16 @@ pub struct Shots {
     line: [u64; 2],
     /// クリップボードに入れる口（道具が、入れられない PC の形に差し替える）
     pub put: Put,
+    /// 印刷する口（道具が、印刷の窓の無い形に差し替える）
+    pub print: print::Print,
+    /// 印刷の窓を開いているか（閉じるまで次は開かない）
+    printing: bool,
 }
 
 impl Global for Shots {}
 
 pub fn install(cx: &mut App) {
-    cx.set_global(Shots { hide: false, down: None, line: [0, 0], put: to_clipboard });
+    cx.set_global(Shots { hide: false, down: None, line: [0, 0], put: to_clipboard, print: print::native, printing: false });
 }
 
 /// いま写す絵を描いているか。すぐ下がる知らせは、この間は描かない（画像に残さない。写した後はそのまま出ている）。
@@ -173,10 +179,20 @@ fn name(app: &str, screen: &str, panel: Option<&str>, now: chrono::NaiveDateTime
 /// 絵はすぐ写すので、続けて頼んでも頼んだ時の画面になる。待つのはクリップボードに入れる順番だけ。
 pub fn take(ask: Ask, app: &str, screen: &str, win: AnyWindowHandle, cx: &mut App) {
     let title = ask.panel.as_ref().map(|p| p.1.as_str());
-    let name = name(app, screen, title, chrono::Local::now().naive_local());
+    let now = chrono::Local::now().naive_local();
+    let name = name(app, screen, title, now);
+    let words = print::caption(app, screen, now);
+    if ask.to == To::Print && std::mem::replace(&mut cx.global_mut::<Shots>().printing, true) {
+        return;
+    }
     let hold = api(cx).hold();
     cx.spawn(async move |cx| {
-        if let Err(e) = shoot(ask, name, win, cx).await {
+        let to = ask.to;
+        let done = shoot(ask, name, words, win, cx).await;
+        if to == To::Print {
+            cx.update(|cx| cx.global_mut::<Shots>().printing = false);
+        }
+        if let Err(e) = done {
             cx.update(|cx| save::wrong(cx, format!("画面の絵を読み取れませんでした（{e}）。もう一度お試しください。")));
         }
         drop(hold);
@@ -184,7 +200,7 @@ pub fn take(ask: Ask, app: &str, screen: &str, win: AnyWindowHandle, cx: &mut Ap
     .detach();
 }
 
-async fn shoot(ask: Ask, name: String, win: AnyWindowHandle, cx: &mut AsyncApp) -> Result<(), String> {
+async fn shoot(ask: Ask, name: String, words: [String; 2], win: AnyWindowHandle, cx: &mut AsyncApp) -> Result<(), String> {
     let panel = ask.panel.as_ref().map(|p| p.0.as_str());
     let once =
         |cx: &mut AsyncApp| win.update(cx, |_, window, cx| pixels(window, cx, panel, ask.still)).unwrap_or_else(|e| Err(e.to_string()));
@@ -196,6 +212,22 @@ async fn shoot(ask: Ask, name: String, win: AnyWindowHandle, cx: &mut AsyncApp) 
             once(cx)?
         }
     };
+    let (mut head, mut why) = (String::new(), String::new());
+    if ask.to == To::Print {
+        let [left, right] = words;
+        let sheet = print::Sheet { img: img.clone(), left, right };
+        let owner = win.update(cx, |_, window, _| print::owner(window)).ok().flatten();
+        let sent = cx.update(|cx| (cx.global::<Shots>().print)(cx, owner, sheet));
+        match sent.await {
+            Ok(to) => {
+                if let Some(to) = to {
+                    cx.update(|cx| save::done(cx, "印刷に送りました", to.clone(), &format!("印刷に送りました（{to}）")));
+                }
+                return Ok(());
+            }
+            Err(e) => (head, why) = ("印刷できないので、画像で保存しました".into(), format!("{e}。")),
+        }
+    }
     let mine = (ask.to == To::Clip).then(|| {
         cx.update(|cx| {
             let next = &mut cx.global_mut::<Shots>().line[0];
@@ -205,7 +237,9 @@ async fn shoot(ask: Ask, name: String, win: AnyWindowHandle, cx: &mut AsyncApp) 
     });
     let what = if ask.panel.is_some() { "パネル" } else { "画面" };
     let made = cx.background_executor().spawn(async move { png(&img).map(|p| (img, p)) }).await;
-    let (mut head, mut why) = (format!("{what}の画像を保存しました"), String::new());
+    if head.is_empty() {
+        head = format!("{what}の画像を保存しました");
+    }
     if let Some(n) = mine {
         while cx.update(|cx| cx.global::<Shots>().line[1]) != n {
             cx.background_executor().timer(Duration::from_millis(20)).await;

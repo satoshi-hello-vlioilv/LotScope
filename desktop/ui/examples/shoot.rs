@@ -78,6 +78,7 @@ fn main() {
         for state in &states {
             let steps = steps_of(state, &acts).unwrap_or_default();
             scene::reset_ui_state(sc.backend.as_ref());
+            let steps = scene::before(&steps).expect("起こす前の手順");
             let ts = Arc::new(gpui_wgpu::CosmicTextSystem::new(&font));
             let mut cx = HeadlessAppContext::with_platform(ts, Arc::new(ls_ui::Assets), gpui_platform::current_headless_renderer);
             let (b, v, saves) = (sc.backend.clone(), variant.clone(), sc.out.clone());
@@ -97,7 +98,7 @@ fn main() {
             let tag = format!("{state}-{}x{}", w as u32, h as u32);
             let mut errors = scene::settle(&mut cx);
             scene::look(&mut cx);
-            for s in &steps {
+            for s in steps {
                 if errors.is_empty() {
                     if let Err(e) = scene::click(&mut cx, win.into(), s) {
                         errors.push(format!("{s}: {e}"));

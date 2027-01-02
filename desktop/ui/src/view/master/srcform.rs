@@ -484,16 +484,12 @@ impl Master {
     /// 「参照…」と、開いている窓。
     fn path_btn(&self, id: &str, p: Pick, cx: &mut Cx) -> Div {
         let open = self.src.card.as_ref().and_then(|c| c.path.as_ref()).filter(|x| x.0 == id).map(|x| x.1.clone());
-        let word = crate::model::pathpick::file_word(p.purpose).unwrap_or("フォルダ");
-        let b = ghost_btn(if p.purpose == "sqlite" { "📄 参照…" } else { "📁 参照…" }).h(u(32.)).text_color(hex(pal::H_INPUT));
-        let b = b.when(open.is_some(), |b| b.bg(hex(pal::INPUT_SOFT)).border_color(hex(pal::H_INPUT)));
         let (key, off) = (id.to_string(), open.is_some());
-        let b = b.id(probe::id("srPick", Some(id))).cursor_pointer().on_click(cx.listener(move |me, _, _, cx| {
+        let b = pick_btn(probe::id("srPick", Some(id)), p.purpose, off).on_click(cx.listener(move |me, _, _, cx| {
             if !off {
                 me.path_open(key.clone(), p, cx);
             }
         }));
-        let b = tip(b, format!("{word}を選ぶ窓を開きます（中身を見ながら選べます）"));
         let d = div().relative().flex_none().child(b);
         d.children(open.map(|v| div().absolute().right_0().bottom_0().child(crate::widgets::drop_right(32., v, 3))))
     }
@@ -702,4 +698,12 @@ fn sum_bit(b: &Bit, id: &str) -> Stateful<Div> {
     } else {
         tip(d, b.tip.clone())
     }
+}
+
+/// 「参照…」のボタン（open: 窓を開いている）。
+pub(super) fn pick_btn(id: gpui::SharedString, purpose: &str, open: bool) -> Stateful<Div> {
+    let word = crate::model::pathpick::file_word(purpose).unwrap_or("フォルダ");
+    let b = ghost_btn(if purpose == "sqlite" { "📄 参照…" } else { "📁 参照…" }).h(u(32.)).text_color(hex(pal::H_INPUT));
+    let b = b.when(open, |b| b.bg(hex(pal::INPUT_SOFT)).border_color(hex(pal::H_INPUT)));
+    tip(b.id(id).cursor_pointer(), format!("{word}を選ぶ窓を開きます（中身を見ながら選べます）"))
 }

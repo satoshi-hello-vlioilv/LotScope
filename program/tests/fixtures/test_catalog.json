@@ -1930,7 +1930,8 @@
    "kind": "道具",
    "runs": [
     "used-by:program/tools/gpui-calc-check.mjs",
-    "used-by:program/tools/gpui-master-check.mjs"
+    "used-by:program/tools/gpui-master-check.mjs",
+    "used-by:program/tools/gpui-head-check.mjs"
    ]
   },
   "program/tools/gpui-master-check.mjs": {
@@ -1938,6 +1939,13 @@
    "runs": [
     "check-all:gpui-master",
     "ci:ci.yml:画面の GPUI のマスタ管理を Web の画面と突き合わせる（gpui-master-check）"
+   ]
+  },
+  "program/tools/gpui-head-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "check-all:gpui-head",
+    "ci:ci.yml:画面の GPUI の見出しの帯を Web の画面と突き合わせる（gpui-head-check）"
    ]
   }
  },
@@ -4934,6 +4942,262 @@
   "desktop/ui/src/model/tabaccess.rs#exceptions_are_kept_on_the_persons_row": {
    "why": "1 つ外しただけで、ほかのタブの例外も消える",
    "mutation": "版 3.232.0 に流した: 外すと、その人の例外を全部消す → exceptions_are_kept_on_the_persons_row が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#a_condition_reads_as_words": {
+   "why": "条件の札が「A・B・」と、続きがあるように読める",
+   "mutation": "版 3.233.0 に流した: 最後の値の後にも「・」を付ける → a_condition_reads_as_words が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#a_heading_breaks_between_kana_and_kanji": {
+   "why": "見出しの最後の 1 字だけが次の段に落ちて、列の名が読みにくい",
+   "mutation": "版 3.233.0 に流した: ｶﾅと漢字の境で分けない → a_heading_breaks_between_kana_and_kanji が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#typed_values_survive_a_change_of_how": {
+   "why": "「＝」を「を含む」に替えただけで、打った値が消える",
+   "mutation": "版 3.233.0 に流した: 比べ方を替えると値を捨てる → typed_values_survive_a_change_of_how が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#a_table_goes_back_as_it_came": {
+   "why": "何も直さずに保存しただけで、「未満」が「以下」に変わる",
+   "mutation": "版 3.233.0 に流した: 範囲の上の端を含むかを送らない → a_table_goes_back_as_it_came が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#opening_a_cell_is_not_a_change": {
+   "why": "セルを開いて閉じただけで、空の条件が残る",
+   "mutation": "版 3.233.0 に流した: 閉じても、値の無い条件を外さない → opening_a_cell_is_not_a_change が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#inputs_keep_their_conditions": {
+   "why": "入力を外すと、別の入力の条件が消え、残りがずれる",
+   "mutation": "版 3.233.0 に流した: 外した入力ではなく、最後の入力の条件を捨てる → inputs_keep_their_conditions が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#a_trial_tells_the_line_it_hit": {
+   "why": "当たった行が分からないか、別の行に印が付く",
+   "mutation": "版 3.233.0 に流した: 行の番号を引く表に、出す値の表を置く → a_trial_tells_the_line_it_hit が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#columns_are_chosen_across_sources": {
+   "why": "印の付いた列をもう一度押しても外れず、同じ列が 2 つ並ぶ",
+   "mutation": "版 3.233.0 に流した: 全角・半角の違いを別の名とみる → columns_are_chosen_across_sources が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#an_import_says_what_it_replaces": {
+   "why": "いまの表が消える取り込みが、足す表の下に埋もれて見落とす",
+   "mutation": "版 3.233.0 に流した: 置き換える表を先に並べない → an_import_says_what_it_replaces が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#widths_fill_the_room_in_order": {
+   "why": "出す値の長い 1 行のために、条件の列が折り返す",
+   "mutation": "版 3.233.0 に流した: 出す値が 3 分の 1 を越えて取る → widths_fill_the_room_in_order が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#a_table_says_if_it_was_changed": {
+   "why": "バックアップを取っていないのに、取ったと読める",
+   "mutation": "版 3.233.0 に流した: 自動の記録も、手で取ったバックアップに数える → a_table_says_if_it_was_changed が FAILED"
+  },
+  "desktop/ui/src/model/convedit.rs#a_long_condition_breaks_between_values": {
+   "why": "長い条件が札の右で切れ、どの値に当たるかが読めない",
+   "mutation": "版 3.233.0 に流した: 段に入れた幅を足さない → a_long_condition_breaks_between_values が FAILED"
+  },
+  "desktop/ui/src/model/convhist.rs#the_newest_different_point_is_chosen": {
+   "why": "開いたとき、戻しても何も変わらない時点が選ばれ、自分で探すことになる",
+   "mutation": "版 3.234.0 に流した: 今と同じ時点でも、いちばん新しければ選ぶ → the_newest_different_point_is_chosen が FAILED"
+  },
+  "desktop/ui/src/model/convhist.rs#only_the_changed_tables_go_back": {
+   "why": "選んだつもりの表が戻らない、または違う表が戻る",
+   "mutation": "版 3.234.0 に流した: 1 つ外すと、ほかの印も外れる → only_the_changed_tables_go_back が FAILED"
+  },
+  "desktop/ui/src/model/convhist.rs#a_difference_reads_as_words": {
+   "why": "行が消えるのに「戻る」と読み、気づかずに戻してしまう",
+   "mutation": "版 3.234.0 に流した: 消える行と戻る行の数を取り違える → a_difference_reads_as_words が FAILED"
+  },
+  "desktop/ui/src/model/convhist.rs#a_point_says_when_who_and_how_far": {
+   "why": "全部の表が戻ると思って 1 表だけの時点を選ぶ",
+   "mutation": "版 3.234.0 に流した: 1 表だけの時点も「全体」と出す → a_point_says_when_who_and_how_far が FAILED"
+  },
+  "desktop/ui/src/model/convhist.rs#the_standard_shows_where_it_will_lead": {
+   "why": "標準を決める前の確かめが、逆の行の数を見せる",
+   "mutation": "版 3.234.0 に流した: 今の表と同梱の行の数を取り違える → the_standard_shows_where_it_will_lead が FAILED"
+  },
+  "desktop/ui/src/model/presence.rs#versions_sort_as_numbers": {
+   "why": "3.10.0 が 3.9.0 より古い側に並び、更新の要る PC を見落とす",
+   "mutation": "版 3.235.0 に流した: 版を字として比べる → versions_sort_as_numbers が FAILED"
+  },
+  "desktop/ui/src/model/presence.rs#only_a_reachable_pc_can_be_told_to_update": {
+   "why": "届かない指示を出して、更新されたと思い込む",
+   "mutation": "版 3.235.0 に流した: 指示を読まない前の版の PC も更新させられることにする → only_a_reachable_pc_can_be_told_to_update が FAILED"
+  },
+  "desktop/ui/src/model/presence.rs#nobody_locks_everyone_out": {
+   "why": "開発者が締め出され、だれも使用の許可を戻せなくなる",
+   "mutation": "版 3.235.0 に流した: 使っていない開発者の PC も止められることにする → nobody_locks_everyone_out が FAILED"
+  },
+  "desktop/ui/src/model/presence.rs#times_read_at_a_glance": {
+   "why": "同じ記録の使った時間が、今の画面と新しい画面で違って見える",
+   "mutation": "版 3.235.0 に流した: ちょうど半端な時間の丸めを今の画面と変える → times_read_at_a_glance が FAILED"
+  },
+  "desktop/ui/src/model/presence.rs#a_day_is_named_once": {
+   "why": "日の区切りが分からず、いつの使用かを読み違える",
+   "mutation": "版 3.235.0 に流した: 同じ日の行を見分けない → a_day_is_named_once が FAILED"
+  },
+  "desktop/ui/src/model/placeform.rs#a_place_is_a_parent_and_a_name": {
+   "why": "前の置き場を欄へ入れると、上のフォルダが空になり、選び直せない",
+   "mutation": "版 3.236.0 に流した: いちばん上の階層の道の親を空にする → a_place_is_a_parent_and_a_name が FAILED"
+  },
+  "desktop/ui/src/model/placeform.rs#the_present_place_is_known_at_once": {
+   "why": "いまの置き場を、変える先として確かめに行ってしまう",
+   "mutation": "版 3.236.0 に流した: 大文字・小文字の違いを別の場所として見る → the_present_place_is_known_at_once が FAILED"
+  },
+  "desktop/ui/src/model/placeform.rs#the_old_place_stays_in_the_picture": {
+   "why": "前の置き場が消えると誤解し、変えるのをためらう",
+   "mutation": "版 3.236.0 に流した: 同じフォルダの中で名前を変えるとき、いまの置き場を絵から落とす → the_old_place_stays_in_the_picture が FAILED"
+  },
+  "desktop/ui/src/model/placeform.rs#a_strayed_pc_is_told_how_to_return": {
+   "why": "ほかの人と違うマスタを使っていることに気付けない",
+   "mutation": "版 3.236.0 に流した: この PC だけ違う置き場でも「全員の PC で同じ」と言う → a_strayed_pc_is_told_how_to_return が FAILED"
+  },
+  "desktop/ui/src/model/placeform.rs#an_old_place_can_be_chosen_again": {
+   "why": "押しても何も変わらないボタンが並び、どれが前の置き場か迷う",
+   "mutation": "版 3.236.0 に流した: いまの置き場にも戻す手を出す → an_old_place_can_be_chosen_again が FAILED"
+  },
+  "desktop/ui/src/model/release.rs#an_older_version_is_a_way_back": {
+   "why": "前の版へ戻す手だと分からず、新しい版を配るつもりで古い版を配る",
+   "mutation": "版 3.237.0 に流した: 前の版のボタンも「この版を配る」にする → an_older_version_is_a_way_back が FAILED"
+  },
+  "desktop/ui/src/model/release.rs#the_flow_says_what_this_pc_has_to_do": {
+   "why": "開き直せば新しくなることに気付けない",
+   "mutation": "版 3.237.0 に流した: この PC が古い版でも「配る版で動いています」と言う → the_flow_says_what_this_pc_has_to_do が FAILED"
+  },
+  "desktop/ui/src/model/release.rs#a_later_look_at_the_same_place_is_no_change": {
+   "why": "開くたびに一覧が描き直されて、押そうとした行が動く",
+   "mutation": "版 3.237.0 に流した: 確かめた時刻が違うだけで、中身が変わったと見る → a_later_look_at_the_same_place_is_no_change が FAILED"
+  },
+  "desktop/ui/src/model/release.rs#progress_is_not_invented": {
+   "why": "進み具合がうそになり、終わる時を読み違える",
+   "mutation": "版 3.237.0 に流した: 写す量が分からないうちから割合を出す → progress_is_not_invented が FAILED"
+  },
+  "desktop/ui/src/model/release.rs#versions_are_drawn_only_where_they_will_be": {
+   "why": "版が写ると思って切り替え、配る版の無い置き場になる",
+   "mutation": "版 3.237.0 に流した: 写さないときも、新しい置き場の中に版を描く → versions_are_drawn_only_where_they_will_be が FAILED"
+  },
+  "desktop/ui/src/model/tabs.rs#alt_digits_stay_with_the_screen": {
+   "why": "Alt+1 を押しても品質が開かない",
+   "mutation": "版 3.238.0 に流した: 決まったタブの Alt の数字を付けない → alt_digits_stay_with_the_screen が FAILED"
+  },
+  "desktop/ui/src/model/tabs.rs#names_fall_back_to_the_first_one": {
+   "why": "マスタ管理で名前を変えても、この PC のタブだけ古い名前のまま残る",
+   "mutation": "版 3.238.0 に流した: 元の名前を打っても付け替えた名前として覚える → names_fall_back_to_the_first_one が FAILED"
+  },
+  "desktop/ui/src/model/tabs.rs#moving_remembers_the_whole_order": {
+   "why": "つかんで放しても並びが変わらない",
+   "mutation": "版 3.238.0 に流した: 動かした先ではなく元の所へ差し込む → moving_remembers_the_whole_order が FAILED"
+  },
+  "desktop/ui/src/model/tabs.rs#menu_says_why_not": {
+   "why": "灰になっている訳が分からず、壊れていると思う",
+   "mutation": "版 3.238.0 に流した: 押せない訳を出さない → menu_says_why_not が FAILED"
+  },
+  "desktop/ui/src/model/menu.rs#keys_go_around": {
+   "why": "面の項目をキーで 1 周できない",
+   "mutation": "版 3.238.0 に流した: いちばん下で ↓ を押しても上へ回らない → keys_go_around が FAILED"
+  },
+  "desktop/ui/src/view/lift.rs#lands_by_the_middle_of_each_chip": {
+   "why": "右へ動かすと、線の出た所より 1 つ右へ入る",
+   "mutation": "版 3.238.0 に流した: 抜いた分をずらさずに置く → lands_by_the_middle_of_each_chip が FAILED"
+  },
+  "desktop/ui/src/model/appbox.rs#places_are_named_in_the_users_words": {
+   "why": "「デスクトップ ✓」ではなく「Desktop ✓」と出て、どこのことか分からない",
+   "mutation": "版 3.239.0 に流した: 英字の Desktop をデスクトップと読まない → places_are_named_in_the_users_words が FAILED"
+  },
+  "desktop/ui/src/model/appbox.rs#the_shortcut_row_is_off_without_the_app": {
+   "why": "押しても作れない窓が開く",
+   "mutation": "版 3.239.0 に流した: アプリが無い PC でも押せるようにする → the_shortcut_row_is_off_without_the_app が FAILED"
+  },
+  "desktop/ui/src/model/appbox.rs#the_button_says_what_it_will_make": {
+   "why": "無い所に作られることが分からず、押すのをためらう",
+   "mutation": "版 3.239.0 に流した: 片方だけあるときも「作り直す」にする → the_button_says_what_it_will_make が FAILED"
+  },
+  "desktop/ui/src/model/appbox.rs#the_changelog_offers_a_shortcut_only_without_any": {
+   "why": "あるのに「ありません」と言う",
+   "mutation": "版 3.239.0 に流した: ショートカットがあっても入口を出す → the_changelog_offers_a_shortcut_only_without_any が FAILED"
+  },
+  "desktop/ui/src/model/appbox.rs#a_half_made_shortcut_is_told_as_a_failure": {
+   "why": "片方が作れていないことに気付かない",
+   "mutation": "版 3.239.0 に流した: 作れなかった物があっても成功の色で出す → a_half_made_shortcut_is_told_as_a_failure が FAILED"
+  },
+  "desktop/ui/src/model/appbox.rs#the_running_version_is_marked": {
+   "why": "どの版を使っているかを取り違える",
+   "mutation": "版 3.239.0 に流した: 違う版に「いまの版」を付ける → the_running_version_is_marked が FAILED"
+  },
+  "desktop/ui/src/model/appbox.rs#a_made_shortcut_is_told_by_its_place": {
+   "why": "作った物が場所の名ではなく長い道で出て、2 行に折れる",
+   "mutation": "版 3.239.0 に流した: 大文字小文字と斜線の違いを見分けてしまう → a_made_shortcut_is_told_by_its_place が FAILED"
+  },
+  "desktop/ui/src/model/notice.rs#one_missed_beat_is_not_a_cut": {
+   "why": "一瞬の遅れで「未接続」と驚かせない",
+   "mutation": "版 3.240.0 に流した: 1 回の取りこぼしで切れたと言う → one_missed_beat_is_not_a_cut が FAILED"
+  },
+  "desktop/ui/src/model/notice.rs#the_tag_says_the_most_useful_one": {
+   "why": "配る人が勧めていることを先に伝える",
+   "mutation": "版 3.240.0 に流した: 取り込み済みなら推奨と言わない → the_tag_says_the_most_useful_one が FAILED"
+  },
+  "desktop/ui/src/model/notice.rs#a_recommendation_rests_for_four_hours": {
+   "why": "畳んだ知らせを忘れたままにしない",
+   "mutation": "版 3.240.0 に流した: 「あとで」をいつまでも続ける → a_recommendation_rests_for_four_hours が FAILED"
+  },
+  "desktop/ui/src/model/notice.rs#a_failed_update_says_why_and_where": {
+   "why": "どこを確かめればよいかを見つけやすくする",
+   "mutation": "版 3.240.0 に流した: 置き場の道をふつうの字に混ぜる → a_failed_update_says_why_and_where が FAILED"
+  },
+  "desktop/ui/src/model/notice.rs#going_back_names_the_version": {
+   "why": "古い版に戻ることを取り違えさせない",
+   "mutation": "版 3.240.0 に流した: 戻すときも「更新」と言う → going_back_names_the_version が FAILED"
+  },
+  "desktop/ui/src/model/notice.rs#a_cut_off_tells_who_and_how_long": {
+   "why": "言った時間より前に戻ると思わせない",
+   "mutation": "版 3.240.0 に流した: 残りの分を切り捨てる → a_cut_off_tells_who_and_how_long が FAILED"
+  },
+  "desktop/ui/src/model/order.rs#a_late_download_still_gets_a_minute": {
+   "why": "作業の途中で、知らせずに窓を閉じない",
+   "mutation": "版 3.241.0 に流した: 取り込めたとたんに開き直す → a_late_download_still_gets_a_minute が FAILED"
+  },
+  "desktop/ui/src/model/order.rs#the_time_can_be_extended_once": {
+   "why": "指示した更新が、いつまでも先送りにならない",
+   "mutation": "版 3.241.0 に流した: 何度でも延ばせる → the_time_can_be_extended_once が FAILED"
+  },
+  "desktop/ui/src/model/order.rs#going_back_is_left_alone_for_five_minutes": {
+   "why": "続きを直している人の手を、くり返し止めない",
+   "mutation": "版 3.241.0 に流した: 「戻る」を選んでもすぐ聞き直す → going_back_is_left_alone_for_five_minutes が FAILED"
+  },
+  "desktop/ui/src/model/order.rs#the_same_order_goes_on_counting": {
+   "why": "窓を開き直して更新を逃れられず、急に閉じもしない",
+   "mutation": "版 3.241.0 に流した: 開き直すたびに始めから数える → the_same_order_goes_on_counting が FAILED"
+  },
+  "desktop/ui/src/model/order.rs#a_ban_names_who_to_ask": {
+   "why": "止められた人が、だれに頼めばよいかを読み違えない",
+   "mutation": "版 3.241.0 に流した: PC が無いときに空のかっこを出す → a_ban_names_who_to_ask が FAILED"
+  },
+  "desktop/ui/src/view/leave.rs#enter_right_away_loses_nothing": {
+   "why": "うっかり Enter を押しても、直した所が消えない",
+   "mutation": "版 3.241.0 に流した: Enter でいちばん上の釦を押す → enter_right_away_loses_nothing が FAILED"
+  },
+  "desktop/ui/src/view/leave.rs#saving_is_offered_only_when_it_can_work": {
+   "why": "押しても失敗する釦を出さない",
+   "mutation": "版 3.241.0 に流した: 保存できないときも「保存して進む」を出す → saving_is_offered_only_when_it_can_work が FAILED"
+  },
+  "desktop/ui/src/view/leave.rs#a_failed_save_names_the_draft": {
+   "why": "保存できなかった後の Enter で、同じ失敗や消し忘れを起こさない",
+   "mutation": "版 3.241.0 に流した: 失敗しても選びが「保存して進む」のまま → a_failed_save_names_the_draft が FAILED"
+  },
+  "desktop/ui/src/theme.rs#the_content_starts_below_the_bands": {
+   "why": "知らせの帯が出ている間も、画面のいちばん下の物が窓の外へ切れない",
+   "mutation": "版 3.241.0 に流した: 帯の高さを数えない → the_content_starts_below_the_bands が FAILED"
+  },
+  "desktop/ui/src/print.rs#fits_one_landscape_sheet": {
+   "why": "紙の端で画面の端が切れない",
+   "mutation": "版 3.242.0 に流した: 余白を空けない → fits_one_landscape_sheet が FAILED"
+  },
+  "desktop/ui/src/print.rs#keeps_the_shape_on_any_paper": {
+   "why": "どのプリンターでも、画面が縦や横に伸びて刷られない",
+   "mutation": "版 3.242.0 に流した: 縦と横の点の細かさの違いを数えない → keeps_the_shape_on_any_paper が FAILED"
+  },
+  "desktop/ui/src/print.rs#refuses_what_cannot_be_printed": {
+   "why": "札のような紙へ、つぶれた絵を送らない",
+   "mutation": "版 3.242.0 に流した: 小さすぎる紙を断らない → refuses_what_cannot_be_printed が FAILED"
+  },
+  "desktop/ui/src/print.rs#says_what_and_when": {
+   "why": "刷った紙を見て、いつの画面かを間違えない",
+   "mutation": "版 3.242.0 に流した: 時刻を 12 時間で書く → says_what_and_when が FAILED"
   }
  }
 }

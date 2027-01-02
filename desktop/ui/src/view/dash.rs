@@ -27,7 +27,6 @@ mod lots;
 pub(in crate::view) mod pcalc;
 mod pmenu;
 mod stops;
-pub use stops::{install, OwnTab};
 mod tips;
 mod vfpop;
 mod win;
@@ -39,7 +38,7 @@ use crate::model::slice::{self, Act};
 use crate::model::{boards, grid, menu};
 use crate::probe::{self, Row};
 use crate::shot::{self, Ask, To};
-use crate::theme::{fs, pal, u, HEADER_H};
+use crate::theme::{fs, head_h, pal, u};
 use crate::view::dnd::Host as _;
 use crate::widgets::{btn, chip, hex, icon, icon_btn, line, shadow_sm, text_w, Icon, Zoomed};
 pub use drill::DdAct;
@@ -110,7 +109,7 @@ pub struct Dashboard {
     drag_at: Option<edit::DragAt>,
     ed_focus: FocusHandle,
     /// Tab で来る所の焦点（パネル・押せる物の名前。名前が空ならパネル）
-    stops: RefCell<std::collections::HashMap<(String, String), FocusHandle>>,
+    stops: crate::stops::Stops<(String, String)>,
     /// 面を開いた操作（閉じたら焦点をここへ戻す）
     opener: Option<(String, String)>,
     /// 組む所の境の焦点（0: カラムの欄と右の境・1: 左の縁）と、引いている所
@@ -319,7 +318,7 @@ impl Dashboard {
             saving: false,
             drag_at: None,
             ed_focus: cx.focus_handle(),
-            stops: RefCell::default(),
+            stops: Default::default(),
             opener: None,
             grip_focus: [cx.focus_handle(), cx.focus_handle()],
             de_sizing: None,
@@ -1447,7 +1446,7 @@ impl Dashboard {
 
     /// 見せる値（撮影の道具の見せる値の書き出しも同じ物を読む）。
     pub fn view_model(&self, win_w: f32, win_h: f32, measure: screen::Measure) -> screen::Dash {
-        screen::dash(&self.input, win_w, win_h, HEADER_H, measure)
+        screen::dash(&self.input, win_w, win_h, head_h(), measure)
     }
 }
 
@@ -1658,7 +1657,7 @@ impl Render for Dashboard {
         };
 
         let mut root = div().size_full().relative().bg(hex(pal::BG));
-        root = root.child(div().absolute().left(u(12.)).right(u(12.)).top(u(vm.areas.tools_y - HEADER_H)).child(tools));
+        root = root.child(div().absolute().left(u(12.)).right(u(12.)).top(u(vm.areas.tools_y - head_h())).child(tools));
         if let (Some(sl), Some(y)) = (&vm.slicer, vm.areas.slicer_y) {
             let press = |a: Act| {
                 cx.listener(move |me: &mut Self, _: &gpui::ClickEvent, _: &mut Window, cx: &mut Context<Self>| me.slice_act(a.clone(), cx))
@@ -1800,7 +1799,7 @@ impl Render for Dashboard {
                     Some(probe::id("ds-cfg", None)),
                 )
                 .done();
-            root = root.child(div().absolute().left(u(12.)).right(u(12.)).top(u(y - HEADER_H)).child(bar));
+            root = root.child(div().absolute().left(u(12.)).right(u(12.)).top(u(y - head_h())).child(bar));
         }
         let radius = crate::variant::num(cx, "panel.radius", crate::theme::RADIUS);
         // 右クリックのメニューだけ（今の画面の .db-p.is-menu。⋯ の面〈.db-morepop〉は選んだ形のまま）
@@ -1815,7 +1814,7 @@ impl Render for Dashboard {
             let (cells, _) = self.edit_grid(ev, cx);
             let g = vm.areas.grid;
             let rows = self.input.edit.as_ref().map(|e| e.grid_rows()).unwrap_or(8);
-            let mark = div().absolute().left(u(g.x)).top(u(g.y - HEADER_H)).w(u(g.w)).h(u(g.h));
+            let mark = div().absolute().left(u(g.x)).top(u(g.y - head_h())).w(u(g.w)).h(u(g.h));
             prow = prow
                 .child(
                     Row::new(div().absolute().top_0().left_0().size_full())
@@ -1841,7 +1840,7 @@ impl Render for Dashboard {
             let mut p = p.clone();
             // 置き場は縮めた後の座標なので、縮めて描く分を戻しておく
             let z = p.zoom;
-            (p.rect.x, p.rect.y) = (p.rect.x / z, (p.rect.y - HEADER_H) / z);
+            (p.rect.x, p.rect.y) = (p.rect.x / z, (p.rect.y - head_h()) / z);
             let id = p.id.clone();
             let scroll = matches!(&p.body, screen::Body::Lots(_) | screen::Body::Steps(_))
                 .then(|| self.lot_scroll.entry(id.clone()).or_default().clone());
@@ -2078,7 +2077,7 @@ impl Render for Dashboard {
                 div()
                     .absolute()
                     .left(u(g.x))
-                    .top(u(g.y - HEADER_H))
+                    .top(u(g.y - head_h()))
                     .w(u(g.w))
                     .h(u(g.h))
                     .flex()
@@ -2118,7 +2117,7 @@ impl Render for Dashboard {
             });
         }
         if let Some(p) = &vm.pop {
-            let at = self.pop_at.unwrap_or(Bounds { origin: point(px(ww / 2. - 150.), px(HEADER_H + 60.)), size: Default::default() });
+            let at = self.pop_at.unwrap_or(Bounds { origin: point(px(ww / 2. - 150.), px(head_h() + 60.)), size: Default::default() });
             // 面の札の上の押下は、札の側（開く／閉じる）に任せる（今の画面の dismissable の keep）
             let body = vpop::render(p, ww, wh, &self.fields, cx)
                 .id("db-pop")

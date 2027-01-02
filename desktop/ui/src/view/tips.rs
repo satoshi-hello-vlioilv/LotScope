@@ -3,7 +3,7 @@
 
 use crate::model::tip::{self, Tip, Zone};
 use crate::probe::Probes;
-use crate::theme::{pal, u, HEADER_H};
+use crate::theme::{head_h, pal, u};
 use crate::widgets::{hex, shadow_sm, text_w};
 use gpui::prelude::*;
 use gpui::{div, App, FontWeight, Window};
@@ -75,7 +75,7 @@ pub fn card(lines: &[String], (x, y): (f32, f32), (ww, wh): (f32, f32), (roof, f
     let low = if slid >= roof { slid } else { y + TIP_GAP };
     let top = if low + h > wh - 4. { (y - TIP_GAP - h).max(4.) } else { low };
     let line = |(i, t): (usize, &String)| div().text_size(u(fs(i))).when(i == 0, |d| d.font_weight(FontWeight::BOLD)).child(t.clone());
-    let d = div().absolute().left(u(left)).top(u(top - HEADER_H)).w(u(w)).flex().flex_col().px(u(9.)).py(u(6.)).rounded(u(6.));
+    let d = div().absolute().left(u(left)).top(u(top - head_h())).w(u(w)).flex().flex_col().px(u(9.)).py(u(6.)).rounded(u(6.));
     let d = d.border_1().border_color(hex(pal::POP_LINE)).bg(hex(pal::SURFACE)).text_color(hex(pal::INK)).line_height(u(18.));
     d.shadow(shadow_sm()).children(lines.iter().enumerate().map(line))
 }

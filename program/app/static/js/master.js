@@ -1289,7 +1289,8 @@ async function renderRelease({ fresh = false } = {}) {
   const same = mstate.data.release && releaseSig(mstate.data.release) === releaseSig(r.data);
   mstate.data.release = r.data;
   const editing = mstate.releaseBusy || ($("#dzPlaceBox") && !$("#dzPlaceBox").hidden);
-  if (same || (editing && !fresh)) paintReleaseFresh(r.data, "fresh"); else paintRelease(r.data, "fresh");
+  // 操作の後（fresh）は、置き場の中身が前と同じでも描き直す（断られたとき、進みの箱や「消しています…」が残ったままになっていた）
+  if (!fresh && (same || editing)) paintReleaseFresh(r.data, "fresh"); else paintRelease(r.data, "fresh");
 }
 /** 置き場の答えの中身の印（時刻・覚えたかを除く）。同じなら描き直さない */
 const releaseSig = (d) => JSON.stringify({ ...d, cached: 0, checkedAt: 0 });

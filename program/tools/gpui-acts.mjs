@@ -1,5 +1,5 @@
 // 開発用の部品（版 3.229.0 に gpui-calc-check.mjs から分けた）: 筋書きの表を両方の画面で流し、押した後の字を大きさごとに比べて、焼いた答えとも比べる流れ。
-// 使い手: gpui-calc-check.mjs（転写・ピッチ計算）・gpui-master-check.mjs（マスタ管理）
+// 使い手: gpui-calc-check.mjs（転写・ピッチ計算）・gpui-master-check.mjs（マスタ管理）・gpui-head-check.mjs（見出しの帯）
 //
 // 使い手が渡す物: 押す所の名前 → 今の画面の CSS（sel）・自分だけの手順（press。返り値が false なら共通の手順へ）・今の画面の字（webOf）と
 // GPUI の見せる値（gpuiOf → Web と比べる物・焼く物）・数の許す幅（loose）。筋書きに web（Web だけの手順）を書くときは理由 why が要る
@@ -8,13 +8,25 @@ import path from "node:path";
 import os from "node:os";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
-import { launch, answered, parseView, sleep, ownedWork, removeWork, PROGRAM } from "./ui-harness.mjs";
+import { launch, answered, parseView, sleep, ownedWork, removeWork, waitDash, PROGRAM } from "./ui-harness.mjs";
 import { fontConf, fontsOk } from "./gpui-fonts.mjs";
 
 const argv = process.argv.slice(2), arg = (k) => { const i = argv.indexOf(k); return i >= 0 ? argv[i + 1] : null; };
 export const SHOTS = arg("--web-shots") && path.resolve(arg("--web-shots"));
 export const FIX = path.join(PROGRAM, "tests", "fixtures");
-const KEYS = { tab: "Tab", "shift+tab": "Shift+Tab", enter: "Enter", escape: "Escape", up: "ArrowUp", down: "ArrowDown", "ctrl+enter": "Control+Enter", delete: "Delete" };
+const KEYS = { tab: "Tab", shift: "Shift", ctrl: "Control", alt: "Alt", enter: "Enter", escape: "Escape", up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", delete: "Delete", f2: "F2", f10: "F10" };
+/** 手順のキー（shift+ctrl+right など）→ Playwright の名 */
+const keyOf = (k) => k.split("+").map((x) => KEYS[x] || x).join("+");
+
+/** つかんで置く（dnd:元>先|所。所は left・right か、無ければ真ん中。scene.rs の dnd と同じ 5 回の動き）。hold は放さない */
+export async function dragTo(page, rest, sel, hold) {
+  const [, from, to, at] = rest.match(/^(.*?)>(.*?)(?:\|(left|right))?$/), [a, b] = [await page.locator(sel(from)).boundingBox(), await page.locator(sel(to)).boundingBox()];
+  const x = a.x + a.width / 2, y = a.y + a.height / 2, dx = ({ left: b.x + 4, right: b.x + b.width * 0.75 }[at] ?? b.x + b.width / 2) - x, dy = b.y + b.height / 2 - y;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (let i = 1; i <= 5; i++) await page.mouse.move(x + (dx * i) / 5, y + (dy * i) / 5);
+  if (!hold) await page.mouse.up();
+}
 
 /** 違う所（道と両方の値）。loose(道, Web の値) … 同じとみなす数の幅・special[道](web, gpui, 親の web, 親の gpui) … その道だけの比べ方 */
 export function differ({ loose = () => 0, special = {} } = {}) {
@@ -65,10 +77,12 @@ export async function runActs({ name, what, sel, press, calm, webOf, gpuiOf, dif
     const [, kind, rest] = st.match(/^(?:([a-z]+):)?(.*)$/s), mine = mineOf(page);
     if (kind === "answer") return answer(page, mine, rest, read);
     if (kind === "rest") return sleep(+rest);
+    // 画面を起こし直す（起こすときに読む答えを、前の手順で決めておく）
+    if (st === "reload") { await page.reload(); await waitDash(page); return wait(page); }
     const done = await press?.(page, kind, rest, mine);
     if (done === "still") return;
     if (!done) {
-      if (kind === "key") await page.keyboard.press(KEYS[rest]);
+      if (kind === "key") await page.keyboard.press(keyOf(rest));
       else if (kind === "type") { const i = rest.lastIndexOf("="); await page.fill(sel(rest.slice(0, i)), rest.slice(i + 1)); }
       else if (kind === "pick") { const i = rest.indexOf("|"); await page.selectOption(sel(rest.slice(0, i)), rest.slice(i + 1)); }
       else if (kind === "dbl") await page.dblclick(sel(rest));

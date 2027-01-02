@@ -61,19 +61,35 @@ impl ls_ui::Backend for SceneBackend {
     }
 
     fn call(&self, method: &str, path: &str, query: &str, body: &[u8]) -> Reply {
+        if let Some(a) = answer_of(path) {
+            return self.canned(a);
+        }
         if method == "GET" && path == "/__desktop/install" {
             let body = std::fs::read(self.program.join("tests").join("fixtures").join("scene_install.json"))
                 .expect("scene_install.json が読めません");
             return Reply { status: 200, headers: vec![("Content-Type".into(), "application/json".into())], body };
-        }
-        if let Some(a) = answer_of(path) {
-            return self.canned(a);
         }
         let log = |_: &str| {};
         let ctx = Ctx { program: &self.program, log: &log };
         shell::dev_route(&self.lot, &Req { method, path, query, body }, &ctx, &self.static_dir)
     }
 }
+
+/// 場面で印刷に送った物（見出しの左・右と、絵の大きさ）。
+#[derive(Default)]
+pub struct Printed {
+    to: String,
+    sheets: Vec<(String, String, [u32; 2])>,
+}
+
+impl Printed {
+    /// 送った物（絵の大きさは、拡大する前の px）。
+    pub fn shown(&self, scale: f32) -> Vec<(&str, &str, [f32; 2])> {
+        self.sheets.iter().map(|(l, r, s)| (l.as_str(), r.as_str(), s.map(|v| v as f32 / scale))).collect()
+    }
+}
+
+impl gpui::Global for Printed {}
 
 /// 起こした場面。落とすと台本の標準入力が閉じ、台本は窓の開発用サーバーを止めて作業フォルダを消す。
 pub struct Scene {
@@ -96,7 +112,10 @@ impl Scene {
             "窓の開発用サーバーがありません（cd desktop && cargo build --example ui_serve）: {}",
             ui_serve.display()
         );
-        let work = std::env::temp_dir().join(format!("ls-scene-{}", std::process::id()));
+        // 1 つの道具が場面を起こし直しても、前の場面の写しの係と作業フォルダを分ける
+        static NTH: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let nth = NTH.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let work = std::env::temp_dir().join(format!("ls-scene-{}-{nth}", std::process::id()));
         // 途中で止まった前の回が同じ番号のフォルダを残していることがある
         let _ = std::fs::remove_dir_all(&work);
         let now = scene_now(&program);
@@ -187,7 +206,6 @@ pub fn look(cx: &mut HeadlessAppContext) {
 /// 前の筋書きで書き出したファイルを消し、書き出す先を場面のフォルダにする（ls_ui::install の後に呼ぶ）。
 pub fn save_to(cx: &mut gpui::App, dir: &Path) {
     let _ = std::fs::remove_dir_all(dir);
-    ANSWERS.lock().unwrap().clear();
     ls_ui::save::install(cx, Some(dir.to_path_buf()));
 }
 
@@ -249,6 +267,24 @@ pub fn reset_ui_state(b: &dyn ls_ui::Backend) {
     reset_pivot_presets(b);
     reset_groups(b);
     reset_order(b);
+}
+
+/// 前の筋書きの作り物の答えを消し、画面を起こす前の手順（reload まで。答えを決める手順だけ）を済ませ、残りの手順を返す。
+pub fn before(steps: &[String]) -> Result<&[String], String> {
+    ANSWERS.lock().unwrap().clear();
+    let Some(n) = steps.iter().position(|s| s == "reload") else { return Ok(steps) };
+    for s in &steps[..n] {
+        canned(s.strip_prefix("answer:").ok_or("reload の前は answer: だけ")?)?;
+    }
+    Ok(&steps[n + 1..])
+}
+
+/// この道の答えを決める（道|状態|JSON）。
+fn canned(t: &str) -> Result<(), String> {
+    let [path, status, text] = t.splitn(3, '|').collect::<Vec<_>>()[..] else { return Err("answer:道|状態|字".into()) };
+    let status = status.parse().map_err(|_| "状態は数")?;
+    ANSWERS.lock().unwrap().insert(path.into(), (status, text.into()));
+    Ok(())
 }
 
 /// 前の筋書きで並べ替えた設備を、名前の順に戻す（並びは全員で 1 つなので、次の大きさの筋書きにも残る）。
@@ -374,12 +410,13 @@ fn shown(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, id: &str) -> R
 /// 「right:名前」は右ボタン（右クリックのメニュー）、「key:escape」はキーを 1 つ押す（開いている面・メニューを閉じる）、
 /// 「type:名前=字」は打つ欄を押して中身を全部選び、消してから 1 字ずつ打つ（今の画面の fill と同じく中身を入れ替える。字が空なら消すだけ。
 /// 名前と字は最後の「=」で分ける: type:vf-val=0=ab）、「pick:名前|値」は選ぶ欄を押して開き、選び（opt:名前|値）を押す（今の画面の selectOption）、
+/// 「reload」は、画面を起こし直す（前の手順で答えを決めておき、起こすときに読む物を替える。撮る道具は、起こす前に before で済ませる）。
 /// 「shift:名前」は Shift を、「ctrl:名前」は Ctrl を押したまま押す、「dbl:名前」は同じ所を 2 回続けて押す（2 回目は押した回数 2。今の画面の dblclick）、「hover:名前」は指を置くだけ（押さない。今の画面の hover）、
 /// 「drag:名前|dx,dy」は名前の真ん中を左ボタンで下げ、dx・dy 升（グリッドの升と間の大きさ。db-grid=<段の数> の置き場から出す）だけ引いて放す
 /// （段 G2c の編集: 見出しで動かす・四隅で大きさ。今の画面は mouse.down → move〈5 回に分けて〉→ up）
 /// 「lotdsp:ロット番号|道の言葉」は、LotDsp の画面の写しの見本（tests/fixtures）を計算の画面へ取り込む（押さない）
 /// 「answer:道|状態|JSON」は、この道の問い合わせの答えを決める（JSON の所が wait なら待たせ、lot:番号 なら見本のロットを読めた答え）
-/// 「rest:ミリ秒」は間を置く、「clip:text|字」はクリップボードに字を写しておく（押さない）
+/// 「close-window」は窓の × を押す・「rest:ミリ秒」は間を置く、「clip:text|字」はクリップボードに字を写しておく（押さない）
 /// 「clip:fail」は、この後クリップボードに画像を入れられない PC の形にする（押さない）
 /// 「file:名前|字」は、次に設定のファイルを選ぶ所で、この名前と中身のファイルを選んだことにする（押さない）
 pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str) -> Result<(), String> {
@@ -406,9 +443,16 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
     }
     // この道の答えを決める: answer:道|状態|JSON（wait は答えを返さずに待たせる・lot:番号 は読めた答え）
     if let Some(t) = step.strip_prefix("answer:") {
-        let [path, status, text] = t.splitn(3, '|').collect::<Vec<_>>()[..] else { return Err("answer:道|状態|字".into()) };
-        let status = status.parse().map_err(|_| "状態は数")?;
-        ANSWERS.lock().unwrap().insert(path.into(), (status, text.into()));
+        return canned(t);
+    }
+    // 窓の ×
+    if step == "close-window" {
+        cx.update_window(win, |_, w, cx| {
+            let me = cx.global::<ls_ui::root::Front>().0.clone();
+            let _ = me.update(cx, |me, cx| me.close_asked(w, cx));
+        })
+        .map_err(|e| e.to_string())?;
+        draw(cx, win);
         return Ok(());
     }
     // 間を置く（ミリ秒。段階の尋ね直し・開いた直後の「中止」を受けない間）
@@ -427,6 +471,21 @@ pub fn click(cx: &mut HeadlessAppContext, win: gpui::AnyWindowHandle, step: &str
     // クリップボードに入れられない PC の形（画像のコピーが保存に替わる）
     if step == "clip:fail" {
         cx.update(|cx| cx.global_mut::<ls_ui::shot::Shots>().put = |_, _, _| gpui::Task::ready(Err("使用中です".into())));
+        return Ok(());
+    }
+    // 印刷の窓の代わり: print:送る先（空は「キャンセル」・print:fail は印刷できない PC）。送った 1 枚は Printed に残る
+    if let Some(to) = step.strip_prefix("print:") {
+        cx.update(|cx| {
+            cx.set_global(Printed { to: to.into(), sheets: Vec::new() });
+            cx.global_mut::<ls_ui::shot::Shots>().print = |cx, _, sheet| {
+                let p = cx.global_mut::<Printed>();
+                if p.to == "fail" {
+                    return gpui::Task::ready(Err("使えるプリンターがありません".into()));
+                }
+                p.sheets.push((sheet.left, sheet.right, [sheet.img.width(), sheet.img.height()]));
+                gpui::Task::ready(Ok(Some(p.to.clone()).filter(|t| !t.is_empty())))
+            };
+        });
         return Ok(());
     }
     // 次に選ぶファイル（場面では選ぶ窓が出ない）: file:名前|中身の字
