@@ -744,6 +744,7 @@
    ],
    "TPA": [
     "gpui-calc-check.mjs",
+    "gpui-head-check.mjs",
     "ui-eval-abcrank.mjs",
     "ui-eval-calcpivot.mjs",
     "ui-eval-capacity.mjs",

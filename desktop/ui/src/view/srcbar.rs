@@ -250,8 +250,7 @@ impl ListView {
         let more = |n: usize| format!("ほか {n} {unit} ▾");
         let more_w = text_w(window, &more(chips.len()), 12.5, true) + 30.;
         let away = hidden(&widths, chips.iter().position(|c| c.on), room, more_w);
-        let (to, sort) = (self.equip.to(), matches!(self.equip_bar(), Some(source::Bar::Equips { edit: true, .. })));
-        let edge = || div().absolute().top(u(4.)).bottom(u(2.)).w(u(3.)).rounded(u(2.)).bg(hex(pal::ACCENT));
+        let (lift, sort) = (self.equip.lift(), matches!(self.equip_bar(), Some(source::Bar::Equips { edit: true, .. })));
         let last = (0..chips.len()).rev().find(|i| !away.contains(i));
         let mut row = Row::new(div().flex().flex_1().min_w_0().items_end().gap(u(CHIP_GAP)));
         for (i, c) in chips.iter().enumerate().filter(|(i, _)| !away.contains(i)) {
@@ -275,10 +274,9 @@ impl ListView {
                     cx.listener(move |me, e: &gpui::MouseDownEvent, _, cx| me.equip_grab(&key, e.position.x.as_f32(), cx)),
                 )
             });
-            let d = d.when(self.equip.lifted(&c.screen), |d| d.opacity(0.45)).relative().children(self.chip_face(c));
+            let d = d.when(lift.is_some_and(|l| l.lifts(&c.screen)), |d| d.opacity(0.45)).relative().children(self.chip_face(c));
             let at = Row::new(div().relative().flex_none()).child(tip(d, c.tip.clone()), Some(probe::id("eq", Some(&c.name)))).done();
-            let at = at.children((to == Some(i)).then(|| edge().left(u(-2.5))));
-            row = row.child(at.children((last == Some(i) && to == Some(i + 1)).then(|| edge().right(u(-2.5)))), None);
+            row = row.child(at.children(super::lift::edge(lift, i, last == Some(i))), None);
         }
         if !away.is_empty() {
             let b = side_btn("eq-more", &more(away.len())).font_weight(FontWeight::BOLD).ml(u(6.)).mb(u(4.)).px(u(10.));

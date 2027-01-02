@@ -234,6 +234,8 @@ if [ $UI -eq 1 ]; then
     step gpui-calc node program/tools/gpui-calc-check.mjs
     # マスタ管理も（版 3.229.0。段 G7）
     step gpui-master node program/tools/gpui-master-check.mjs
+    # 見出しの帯も（版 3.238.0。段 G7-5）
+    step gpui-head node program/tools/gpui-head-check.mjs
     grep -hE "^NG" "$OUT"/*-ui-*.log | head -5 | tee -a "$OUT/summary.txt"
   fi
   echo "ui の段の計: $((SECONDS - U0)) 秒（目安 900 秒）" | tee -a "$OUT/summary.txt"

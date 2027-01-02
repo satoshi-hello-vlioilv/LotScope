@@ -3,6 +3,8 @@
 //! 見出し帯は /api/build・/api/config・/api/sources・/api/access/me・/api/ui-state（と窓の /__desktop/install）を読んでから組む（権限〈me〉を読む前にデータ元だけで
 //! 組むと、ひとときマスタのタブだけが出る形になる。今の画面の読み込みの途中の形と同じ物を出さない）。
 
+mod strip;
+
 use crate::api::{api, Res};
 use crate::memo;
 use crate::model::screen::{self, HeadIn};
@@ -34,6 +36,8 @@ pub struct Frame {
     pub master: Entity<Master>,
     /// 一覧（元ごと。初めて開くときに作る。タブを行き来しても、検索・並べ替え・送った所はそのまま）
     lists: HashMap<String, Entity<ListView>>,
+    /// 見出しのタブ（名前・並び・メニュー）
+    strip: strip::Strip,
     /// どこにも焦点が無いときの置き場（キーを離した知らせを受ける）
     base: gpui::FocusHandle,
 }
@@ -110,7 +114,8 @@ impl Frame {
             me.shoot(Ask { to: ev.to, panel: ev.panel.clone(), still: ev.still }, window, cx)
         })
         .detach();
-        // どこに焦点があっても効くキー: Ctrl+Shift+S ＝ 見えている画面を画像で保存（打つ欄や、Ctrl+S で保存する所には渡さない）
+        // どこに焦点があっても効くキー: Ctrl+Shift+S ＝ 見えている画面を画像で保存（打つ欄や、Ctrl+S で保存する所には渡さない）・Alt+数字 ＝ その画面へ・
+        // つかんでいる間の Esc ＝ 並べ替えずに戻す
         let base = cx.focus_handle();
         let (me, handle) = (cx.weak_entity(), base.clone());
         cx.intercept_keystrokes(move |e, window, cx| {
@@ -123,6 +128,12 @@ impl Frame {
                 if shot::pressed(cx) {
                     let _ = me.update(cx, |me, cx| me.shoot(Ask { to: To::File, panel: None, still: true }, window, cx));
                 }
+            } else {
+                let (digit, k) = (m.alt && !m.control && !m.shift && !m.platform, e.keystroke.key.as_str());
+                let done = me.update(cx, |me, cx| (digit && me.tab_digit(k, window, cx)) || (k == "escape" && me.let_go(cx)));
+                if done.is_ok_and(|on| on) {
+                    cx.stop_propagation();
+                }
             }
         })
         .detach();
@@ -134,6 +145,7 @@ impl Frame {
             calc,
             master,
             lists: HashMap::new(),
+            strip: strip::Strip::new(cx),
             base: handle,
         }
     }
@@ -240,13 +252,21 @@ impl Frame {
     /// 2 段目の札を押した: その元を、グループの「最後に開いた元」に覚えて開く。
     fn pick(&mut self, screen: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(src) = self.sources().src(if screen == "list" { "lot" } else { screen }) else { return };
-        let mut ui = self.input.ui_state.take().unwrap_or(Value::Null);
-        memo::catch_up(cx, &mut ui);
-        for (k, v) in self.sources().keep_open(&src, &ui) {
-            memo::set(cx, &mut ui, k, &v);
+        if let Some(ui) = &mut self.input.ui_state {
+            memo::catch_up(cx, ui);
         }
-        self.input.ui_state = Some(ui);
+        let words = self.sources().keep_open(&src, self.input.ui_state.as_ref().unwrap_or(&Value::Null));
+        self.keep(words, cx);
         self.open(src, window, cx);
+    }
+
+    /// この PC に覚える（ほかの画面が書き替えた名前を先に写す）。
+    fn keep(&mut self, words: impl IntoIterator<Item = (&'static str, Value)>, cx: &mut Context<Self>) {
+        let ui = self.input.ui_state.get_or_insert(Value::Null);
+        memo::catch_up(cx, ui);
+        for (k, v) in words {
+            memo::set(cx, ui, k, &v);
+        }
     }
 
     /// 一覧に、データ元の決まりを渡す。
@@ -319,17 +339,15 @@ impl Render for Frame {
         let w = window.viewport_size().width.as_f32();
         let h = self.head_now(cx);
         let me = cx.entity().downgrade();
-        let on_tab: header::OnTab = std::rc::Rc::new(move |s, window, cx| {
-            let _ = me.update(cx, |me, cx| me.show(s, window, cx));
-        });
-        let me = cx.entity().downgrade();
         let on_master = std::rc::Rc::new(move |_: &mut Window, cx: &mut gpui::App| {
             let _ = me.update(cx, |me, cx| {
                 let who = me.input.me.clone().unwrap_or(Value::Null);
                 me.master.update(cx, |k, cx| k.open(None, who, cx));
             });
         });
-        let acts = header::Acts { tab: on_tab, master: on_master };
+        let joined = self.list().is_some();
+        let nav = self.strip(&h, joined, w, window, cx);
+        let tops = self.strip_over(cx);
         let side = match (self.selected.as_str(), self.list()) {
             ("dash", _) if self.dash.read(cx).drilling() => Side::Drill,
             (_, Some(l)) => {
@@ -361,9 +379,10 @@ impl Render for Frame {
             .font_family(crate::theme::ui_font())
             .text_size(u(fs::MD))
             .text_color(hex(pal::INK))
-            .child(header::render(&h, (&self.selected, self.list().is_some()), w, window, acts, &|s| self.can(s)))
+            .child(header::render(&h, w, nav, on_master))
             .child(div().flex_1().min_h_0().child(body))
             .children(over)
+            .children(tops)
             .children(master)
             .children(crate::view::saved::over(side, cx))
     }

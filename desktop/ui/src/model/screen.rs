@@ -83,7 +83,7 @@ pub fn head(i: &HeadIn) -> Head {
     let app = i.config.as_ref().map(|c| &c["app"]);
     let text = |v: Option<&Value>, k: &str, def: &str| v.and_then(|v| v[k].as_str()).unwrap_or(def).to_string();
     let items: Vec<Value> = i.sources.as_ref().and_then(|s| s["items"].as_array().cloned()).unwrap_or_default();
-    let memo = i.ui_state.as_ref().map(|u| tabs::memo(u, "tpa.tabs.v1")).unwrap_or(Value::Null);
+    let memo = i.ui_state.as_ref().map(|u| tabs::memo(u, tabs::KEY)).unwrap_or(Value::Null);
     let me = i.me.as_ref();
     let (route, paste) = if i.config.is_some() { tabs::route(i.config.as_ref(), false) } else { ("確認中".into(), false) };
     let role_name = match me {

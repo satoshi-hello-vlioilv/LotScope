@@ -1443,18 +1443,6 @@ pub fn menu(s: &State, c: &str, x: f32, y: f32, d: Data) -> Menu<RowAct> {
     made(rows, format!("{}{}", l.label(c), if made_col { "（作った列）" } else { "" }))
 }
 
-/// 面の項目を、キーで 1 つ動かした先（n は押せる項目の数。動かすキーでなければ None）。
-pub fn step(n: usize, at: Option<usize>, key: &str) -> Option<usize> {
-    let last = n.checked_sub(1)?;
-    match (key, at) {
-        ("home", _) | ("down", None) => Some(0),
-        ("end", _) | ("up", None | Some(0)) => Some(last),
-        ("down", Some(i)) => Some((i + 1) % n),
-        ("up", Some(i)) => Some(i - 1),
-        _ => None,
-    }
-}
-
 /// 窓の置き場（左・上・幅・高さ）。
 pub type Rect = (f32, f32, f32, f32);
 /// 幅と高さの下限。
@@ -1974,9 +1962,6 @@ mod tests {
         assert_eq!(words(&s, "lot"), "一覧から隠す× 表示名を変える いちばん上へ× 1 つ上へ× 1 つ下へ いちばん下へ 式で値を作り替える この列から新しい列を作る 見せ方・整え方を戻す× この列を削除×");
         assert!(words(&s, "b").starts_with("一覧に出す 表示名を変える いちばん上へ 1 つ上へ 1 つ下へ×"));
         s.sel = cols("lot a b").into_iter().collect();
-        let go = |at, k| step(3, at, k);
-        assert_eq!((go(None, "down"), go(Some(2), "down"), go(Some(0), "up"), go(Some(1), "end")), (Some(0), Some(0), Some(2), Some(2)));
-        assert_eq!((go(None, "x"), step(0, None, "down")), (None, None));
         // キーで選ぶ番号は、押せる項目だけを数える
         assert_eq!(menu(&s, "lot", 0., 0., d).acts().len(), 4);
         assert_eq!(words(&s, "a"), "選んだ列をすべて出す（1） 選んだ列をすべて隠す（1） いちばん上へ いちばん下へ 作った列を削除×");

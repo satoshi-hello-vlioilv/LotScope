@@ -127,6 +127,9 @@ jobs:
       - name: 画面の GPUI のマスタ管理を Web の画面と突き合わせる（gpui-master-check）
         if: matrix.part == 'box'
         run: node program/tools/gpui-master-check.mjs
+      - name: 画面の GPUI の見出しの帯を Web の画面と突き合わせる（gpui-head-check）
+        if: matrix.part == 'box'
+        run: node program/tools/gpui-head-check.mjs
       - name: 画面の GPUI の撮影を成果物に
         if: always() && matrix.part == 'box'
         uses: actions/upload-artifact@v4

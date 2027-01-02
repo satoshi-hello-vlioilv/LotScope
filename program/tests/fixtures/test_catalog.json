@@ -1930,7 +1930,8 @@
    "kind": "道具",
    "runs": [
     "used-by:program/tools/gpui-calc-check.mjs",
-    "used-by:program/tools/gpui-master-check.mjs"
+    "used-by:program/tools/gpui-master-check.mjs",
+    "used-by:program/tools/gpui-head-check.mjs"
    ]
   },
   "program/tools/gpui-master-check.mjs": {
@@ -1938,6 +1939,13 @@
    "runs": [
     "check-all:gpui-master",
     "ci:ci.yml:画面の GPUI のマスタ管理を Web の画面と突き合わせる（gpui-master-check）"
+   ]
+  },
+  "program/tools/gpui-head-check.mjs": {
+   "kind": "守る",
+   "runs": [
+    "check-all:gpui-head",
+    "ci:ci.yml:画面の GPUI の見出しの帯を Web の画面と突き合わせる（gpui-head-check）"
    ]
   }
  },
@@ -5062,6 +5070,30 @@
   "desktop/ui/src/model/release.rs#versions_are_drawn_only_where_they_will_be": {
    "why": "版が写ると思って切り替え、配る版の無い置き場になる",
    "mutation": "版 3.237.0 に流した: 写さないときも、新しい置き場の中に版を描く → versions_are_drawn_only_where_they_will_be が FAILED"
+  },
+  "desktop/ui/src/model/tabs.rs#alt_digits_stay_with_the_screen": {
+   "why": "Alt+1 を押しても品質が開かない",
+   "mutation": "版 3.238.0 に流した: 決まったタブの Alt の数字を付けない → alt_digits_stay_with_the_screen が FAILED"
+  },
+  "desktop/ui/src/model/tabs.rs#names_fall_back_to_the_first_one": {
+   "why": "マスタ管理で名前を変えても、この PC のタブだけ古い名前のまま残る",
+   "mutation": "版 3.238.0 に流した: 元の名前を打っても付け替えた名前として覚える → names_fall_back_to_the_first_one が FAILED"
+  },
+  "desktop/ui/src/model/tabs.rs#moving_remembers_the_whole_order": {
+   "why": "つかんで放しても並びが変わらない",
+   "mutation": "版 3.238.0 に流した: 動かした先ではなく元の所へ差し込む → moving_remembers_the_whole_order が FAILED"
+  },
+  "desktop/ui/src/model/tabs.rs#menu_says_why_not": {
+   "why": "灰になっている訳が分からず、壊れていると思う",
+   "mutation": "版 3.238.0 に流した: 押せない訳を出さない → menu_says_why_not が FAILED"
+  },
+  "desktop/ui/src/model/menu.rs#keys_go_around": {
+   "why": "面の項目をキーで 1 周できない",
+   "mutation": "版 3.238.0 に流した: いちばん下で ↓ を押しても上へ回らない → keys_go_around が FAILED"
+  },
+  "desktop/ui/src/view/lift.rs#lands_by_the_middle_of_each_chip": {
+   "why": "右へ動かすと、線の出た所より 1 つ右へ入る",
+   "mutation": "版 3.238.0 に流した: 抜いた分をずらさずに置く → lands_by_the_middle_of_each_chip が FAILED"
   }
  }
 }

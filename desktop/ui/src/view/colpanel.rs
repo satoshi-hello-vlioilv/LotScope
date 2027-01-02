@@ -759,7 +759,7 @@ impl ListView {
                 }
                 return true;
             }
-            let Some(i) = cp::step(acts.len(), p.hot, key) else { return false };
+            let Some(i) = crate::model::menu::step(acts.len(), p.hot, key) else { return false };
             p.hot = Some(i);
             cx.notify();
             return true;

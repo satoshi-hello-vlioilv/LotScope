@@ -145,7 +145,7 @@ fn dump(sc: &scene::Scene, w: f32, h: f32, steps: &[String]) -> Result<(Value, V
         };
         let tips: std::collections::BTreeMap<_, _> = dash.panels.iter().map(tip).collect();
         let list = me.list().map(|l| l.read(cx).shown((w, h), cx, &mono));
-        (json!({"head": me.head(), "tips": tips, "dash": dash, "list": list, "calc": calc, "master": me.master.read(cx).shown(cx), "typed": d.typed(cx), "clip": clip, "focus": focus, "files": files}), lay)
+        (json!({"head": me.head(), "tips": tips, "dash": dash, "list": list, "calc": calc, "master": me.master.read(cx).shown(cx), "strip": me.strip_shown(cx), "typed": d.typed(cx), "clip": clip, "focus": focus, "files": files}), lay)
     }))
 }
 

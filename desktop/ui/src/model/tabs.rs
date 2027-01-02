@@ -2,11 +2,18 @@
 //!
 //! 入力は問い合わせの答え（/api/sources・/api/access/me・/api/ui-state・/api/config）だけ。画面の作り（GPUI）を知らない純粋な関数。
 
-use serde_json::Value;
+use super::menu::{Item, Menu, Row};
+use serde_json::{json, Map, Value};
+
+/// この PC の覚え（{order: 画面の鍵の並び, names: 画面の鍵 → 付け替えた名前}）
+pub const KEY: &str = "tpa.tabs.v1";
+/// 名前の長さの上限（字）
+pub const NAME_MAX: usize = 24;
 
 /// タブの絵（今の画面と同じ種類。is-tight・狭い窓では出さない）。
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
 pub enum Icon {
+    #[default]
     Dash,
     List,
     Calc,
@@ -20,7 +27,7 @@ pub enum Icon {
     Grp,
 }
 
-#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize)]
 pub struct Tab {
     /// 画面の鍵（dash・list・calc・work・src:…・grp:…・mst）
     pub screen: String,
@@ -28,6 +35,22 @@ pub struct Tab {
     /// 利用者が名前を付け替えた（字を切る）
     pub renamed: bool,
     pub icon: Icon,
+    /// 元の名前
+    #[serde(skip)]
+    pub def: String,
+    /// Alt と一緒に押すと開く数字（並びを変えても画面ごとに同じ。無ければ空）
+    #[serde(skip)]
+    pub alt: String,
+    /// 指を置いたときの説明
+    #[serde(skip)]
+    pub tip: String,
+}
+
+impl Tab {
+    fn new(screen: &str, name: &str, icon: Icon, alt: String, tip: String) -> Self {
+        let tip = if alt.is_empty() { tip } else { format!("{tip}（Alt+{alt}）") };
+        Self { screen: screen.into(), name: name.into(), renamed: false, icon, def: name.into(), alt, tip }
+    }
 }
 
 /// 決まったタブと、権限で出す・出さないを決める鍵（FIXED_TAB_KEY）。
@@ -57,9 +80,13 @@ pub fn build(items: &[Value], me: Option<&Value>, memo: &Value) -> Vec<Tab> {
     // 品質の入ったまとまり（#tabList が兼ねる）
     let lg =
         items.iter().find(|d| s(d, "screen") == "list" && !s(d, "group").is_empty() && groupable(d)).map(|d| s(d, "group")).unwrap_or("");
+    let named = |list: &[&Value]| list.iter().map(|d| s(d, "name")).collect::<Vec<_>>().join("・");
+    let members = |g: &str| items.iter().filter(|d| groupable(d) && s(d, "group") == g).collect::<Vec<_>>();
+    let switch = |g: &str| format!("{g}（{}）。中の札で切り替えます", named(&members(g)));
     let mut tabs: Vec<(Tab, bool)> = FIXED
         .iter()
-        .map(|&(screen, key, icon)| {
+        .enumerate()
+        .map(|(i, &(screen, key, icon))| {
             let name = match screen {
                 "dash" => by_key("dash").map(|d| s(d, "name")).filter(|n| !n.is_empty()).unwrap_or("ダッシュボード"),
                 "list" if !lg.is_empty() => lg,
@@ -67,13 +94,28 @@ pub fn build(items: &[Value], me: Option<&Value>, memo: &Value) -> Vec<Tab> {
                 "calc" => by_key("calc").map(|d| s(d, "name")).filter(|n| !n.is_empty()).unwrap_or("転写・ピッチ計算"),
                 _ => by_key("work").map(|d| s(d, "name")).unwrap_or("実績"),
             };
-            (Tab { screen: screen.into(), name: name.into(), renamed: false, icon }, hidden(me, key))
+            let tip = match screen {
+                "dash" => "仕掛・実績・品質データを、パネルのグラフや表で一度に見る".into(),
+                "list" if !lg.is_empty() => switch(lg),
+                "list" => "品質データの異常ロットを絞り込み、ロット番号を押して計算へ".into(),
+                "calc" => "転写・ピッチ計算。検索欄でロット番号を直接問い合わせることもできます".into(),
+                _ => "設備ごとの作業実績を、品質と同じ絞り込み・表示列で見ます".into(),
+            };
+            (Tab::new(screen, name, icon, i.to_string(), tip), hidden(me, key))
         })
         .collect();
+    // 決まったタブの後は、データ元 → まとまり → マスタの順に 4〜9
+    let mut alts = (4..=9).map(|n| n.to_string());
+    let mut alt = || alts.next().unwrap_or_default();
     // データ元のタブ（まとまりに入らない物）
     for d in items.iter().filter(|d| listed(d) && s(d, "api").starts_with("/api/src/") && s(d, "group").is_empty()) {
-        let icon = if s(d, "kind") == "cm3" { Icon::Sch } else { Icon::Src };
-        tabs.push((Tab { screen: s(d, "screen").into(), name: s(d, "name").into(), renamed: false, icon }, false));
+        let (icon, tip) = if s(d, "kind") == "cm3" {
+            (Icon::Sch, "予定の元の設備ごとの作業予定を、仕掛と突き合わせて見ます".into())
+        } else {
+            let place = Some(s(d, "place")).filter(|p| !p.is_empty()).unwrap_or("場所が決まっていません");
+            (Icon::Src, format!("{}（{place}）を、品質と同じ絞り込み・表示列で見ます", s(d, "name")))
+        };
+        tabs.push((Tab::new(s(d, "screen"), s(d, "name"), icon, alt(), tip), false));
     }
     // まとまりのタブ（品質の入ったまとまりは #tabList が兼ねる・マスタは別）
     let mut groups: Vec<&str> = Vec::new();
@@ -84,9 +126,15 @@ pub fn build(items: &[Value], me: Option<&Value>, memo: &Value) -> Vec<Tab> {
         }
     }
     for g in groups {
-        tabs.push((Tab { screen: format!("grp:{g}"), name: g.into(), renamed: false, icon: Icon::Grp }, false));
+        tabs.push((Tab::new(&format!("grp:{g}"), g, Icon::Grp, alt(), switch(g)), false));
     }
-    tabs.push((Tab { screen: "mst".into(), name: MST.into(), renamed: false, icon: Icon::Mst }, false));
+    let masters = members(MST);
+    let tip = if masters.is_empty() {
+        "マスタ（製造条件・設備など）。マスタ管理の「データ元」で足すと並びます".into()
+    } else {
+        format!("マスタ（{}）を、品質と同じ絞り込み・表示列で見ます", named(&masters))
+    };
+    tabs.push((Tab::new("mst", MST, Icon::Mst, alt(), tip), false));
     // 並び: 覚えの順 → 決まりの順（base）
     let mut base: Vec<String> = FIXED.iter().map(|f| f.0.to_string()).collect();
     for d in items {
@@ -98,20 +146,127 @@ pub fn build(items: &[Value], me: Option<&Value>, memo: &Value) -> Vec<Tab> {
     if !base.iter().any(|b| b == "mst") {
         base.push("mst".into());
     }
-    let order: Vec<&str> = memo["order"].as_array().map(|a| a.iter().filter_map(Value::as_str).collect()).unwrap_or_default();
-    let rank = |sc: &str| match order.iter().position(|o| *o == sc) {
+    let prefs = Prefs::read(memo);
+    let rank = |sc: &str| match prefs.order.iter().position(|o| o == sc) {
         Some(i) => i,
         None => 1000 + base.iter().position(|b| b == sc).unwrap_or(999),
     };
     let mut out: Vec<Tab> = tabs.into_iter().filter(|(_, denied)| !denied).map(|(t, _)| t).collect();
     out.sort_by_key(|t| rank(&t.screen)); // 安定（同じ順位は元の並び）
     for t in &mut out {
-        if let Some(n) = memo["names"][t.screen.as_str()].as_str().filter(|n| !n.is_empty()) {
+        if let Some(n) = prefs.names.get(&t.screen).and_then(Value::as_str).filter(|n| !n.is_empty()) {
+            t.renamed = n != t.def;
             t.name = n.into();
-            t.renamed = true;
         }
     }
     out
+}
+
+/// この PC の、タブの並びと名前。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Prefs {
+    pub order: Vec<String>,
+    pub names: Map<String, Value>,
+}
+
+impl Prefs {
+    pub fn read(memo: &Value) -> Self {
+        let order = memo["order"].as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect());
+        Self { order: order.unwrap_or_default(), names: memo["names"].as_object().cloned().unwrap_or_default() }
+    }
+
+    /// 覚える物（何も変えていなければ空）。
+    pub fn value(&self) -> Value {
+        let mut out = json!({});
+        if !self.order.is_empty() {
+            out["order"] = json!(self.order);
+        }
+        if !self.names.is_empty() {
+            out["names"] = json!(self.names);
+        }
+        out
+    }
+
+    /// 並びも名前も元のままか。
+    pub fn plain(&self) -> bool {
+        self.order.is_empty() && self.names.is_empty()
+    }
+
+    /// 名前を付け替える（空か元の名前なら、付け替えをやめる）。
+    pub fn name(&mut self, t: &Tab, name: &str) {
+        let n: String = name.trim().chars().take(NAME_MAX).collect();
+        if n.is_empty() || n == t.def {
+            self.names.remove(&t.screen);
+        } else {
+            self.names.insert(t.screen.clone(), n.into());
+        }
+    }
+
+    /// from 番目のタブを、並びの to 番目へ。動かせなければ false。
+    pub fn put(&mut self, tabs: &[Tab], from: usize, to: usize) -> bool {
+        if from == to || from >= tabs.len() || to >= tabs.len() {
+            return false;
+        }
+        let mut keys: Vec<String> = tabs.iter().map(|t| t.screen.clone()).collect();
+        let k = keys.remove(from);
+        keys.insert(to, k);
+        self.order = keys;
+        true
+    }
+}
+
+/// メニューでする事。
+#[derive(Clone, Debug, PartialEq)]
+pub enum Act {
+    Rename(String),
+    /// 元の名前に戻す
+    Back(String),
+    Left(String),
+    Right(String),
+    /// 並びと名前を元に戻す
+    Reset,
+    Go(String),
+}
+
+/// タブの右クリックのメニュー。
+pub fn menu(tabs: &[Tab], screen: &str, prefs: &Prefs, at: (f32, f32)) -> Option<Menu<Act>> {
+    let i = tabs.iter().position(|t| t.screen == screen)?;
+    let (t, me) = (&tabs[i], || screen.to_string());
+    let own = prefs.names.contains_key(screen);
+    let (first, last) = (i == 0, i + 1 == tabs.len());
+    let when = |on: bool, t: &'static str| if on { t } else { "" };
+    let back = if own { format!("「{}」に戻します", t.def) } else { "名前は変えていません".into() };
+    let rows = vec![
+        Row::Item(Item::new("✎", "名前を変える…", Act::Rename(me())).key("F2")),
+        Row::Item(Item::new("↺", "元の名前に戻す", Act::Back(me())).off(!own).why(&back)),
+        Row::Sep,
+        Row::Item(Item::new("←", "左へ移す", Act::Left(me())).key("Ctrl+⇧+←").off(first).why(when(first, "いちばん左です"))),
+        Row::Item(Item::new("→", "右へ移す", Act::Right(me())).key("Ctrl+⇧+→").off(last).why(when(last, "いちばん右です"))),
+        Row::Sep,
+        Row::Item(
+            Item::new("⟲", "タブの並びと名前を元に戻す", Act::Reset)
+                .off(prefs.plain())
+                .why(when(prefs.plain(), "並びも名前も元のままです")),
+        ),
+    ];
+    Some(Menu { head: format!("タブ「{}」", t.name), panel: String::new(), rows, x: at.0, y: at.1, more: false })
+}
+
+/// 「ほか N ▾」のメニュー（帯に入りきらないタブ）。
+pub fn rest(tabs: &[Tab], away: &[String], at: (f32, f32)) -> Menu<Act> {
+    let of = |t: &Tab| {
+        let key = if t.alt.is_empty() { String::new() } else { format!("Alt+{}", t.alt) };
+        Row::Item(Item::new("", t.name.clone(), Act::Go(t.screen.clone())).key(&key))
+    };
+    let rows = tabs.iter().filter(|t| away.contains(&t.screen)).map(of).collect();
+    Menu { head: "ほかのタブ".into(), panel: String::new(), rows, x: at.0, y: at.1, more: false }
+}
+
+/// ← → で移る先（端まで行ったら反対の端へ）。
+pub fn beside<'a>(tabs: &'a [Tab], at: &str, right: bool) -> Option<&'a str> {
+    let n = tabs.len();
+    let i = tabs.iter().position(|t| t.screen == at)?;
+    Some(&tabs[(i + if right { 1 } else { n - 1 }) % n].screen)
 }
 
 /// 覚えの字（/api/ui-state の keys[name]。字の JSON）を読む。無い・読めなければ Null。
@@ -220,6 +375,67 @@ mod tests {
         let t = build(&items, Some(&me), &Value::Null);
         assert_eq!(names(&t), ["ダッシュボード", "品質データ", "転写・ピッチ計算", "実績", "工程", "マスタ"]);
         assert_eq!(t[4].screen, "grp:工程");
+    }
+
+    fn scene() -> Vec<Tab> {
+        build(&scene_items(), Some(&json!({"hiddenTabs": []})), &Value::Null)
+    }
+
+    /// Alt の数字は画面ごとに同じ: 決まったタブが 0〜3、その後はデータ元 → まとまり → マスタの順（並びを変えても、名前を変えても替わらない）。
+    #[test]
+    fn alt_digits_stay_with_the_screen() {
+        let memo = json!({"order": ["mst", "src:sch"], "names": {"mst": "台帳"}});
+        let t = build(&scene_items(), Some(&json!({"hiddenTabs": ["work"]})), &memo);
+        let got: Vec<_> = t.iter().map(|t| (t.screen.as_str(), t.alt.as_str())).collect();
+        assert_eq!(got, [("mst", "6"), ("src:sch", "5"), ("dash", "0"), ("list", "1"), ("calc", "2"), ("src:wip", "4")]);
+        assert!(t[0].tip.ends_with("（Alt+6）") && t[0].def == "マスタ", "{}", t[0].tip);
+    }
+
+    /// 名前: 空か元の名前なら付け替えをやめる・前後の空きは落とす・長さは 24 字まで。何も変えていなければ、覚えも空になる。
+    #[test]
+    fn names_fall_back_to_the_first_one() {
+        let t = &scene()[0];
+        let mut p = Prefs::default();
+        p.name(t, &format!("  {}", "あ".repeat(30)));
+        assert_eq!(p.names["dash"].as_str().unwrap().chars().count(), NAME_MAX);
+        p.name(t, " ダッシュボード ");
+        assert!(p.plain());
+        p.name(t, "全体");
+        p.name(t, "  ");
+        assert_eq!(p.value(), json!({}));
+    }
+
+    /// 並べ替えは、動かした後の全部のタブの並びを覚える。端を越える所・同じ所へは動かさない。
+    #[test]
+    fn moving_remembers_the_whole_order() {
+        let t = scene();
+        let mut p = Prefs::default();
+        assert!(!p.put(&t, 0, 7) && !p.put(&t, 2, 2) && p.plain());
+        assert!(p.put(&t, 5, 1));
+        assert_eq!(p.order[..3], ["dash", "mst", "list"]);
+        let again = build(&scene_items(), Some(&json!({"hiddenTabs": []})), &p.value());
+        assert_eq!(names(&again)[..3], ["ダッシュボード", "マスタ", "品質"]);
+        assert_eq!((beside(&t, "dash", false), beside(&t, "src:sch", true)), (Some("src:sch"), Some("dash")));
+    }
+
+    /// メニューは、できない事を灰にして訳を出す。
+    #[test]
+    fn menu_says_why_not() {
+        let t = scene();
+        let off = |m: &Menu<Act>| {
+            let why = |r: &Row<Act>| match r {
+                Row::Item(i) if i.disabled => Some(i.why.clone()),
+                _ => None,
+            };
+            m.rows.iter().filter_map(why).collect::<Vec<_>>()
+        };
+        let mut p = Prefs::default();
+        let m = menu(&t, "dash", &p, (0., 0.)).unwrap();
+        assert_eq!(off(&m), ["名前は変えていません", "いちばん左です", "並びも名前も元のままです"]);
+        p.name(&t[6], "予定");
+        let m = menu(&t, "src:sch", &p, (0., 0.)).unwrap();
+        assert_eq!(off(&m), ["いちばん右です"]);
+        assert!(menu(&t, "src:none", &p, (0., 0.)).is_none());
     }
 
     #[test]

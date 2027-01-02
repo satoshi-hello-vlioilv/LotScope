@@ -86,6 +86,18 @@ impl<A: Clone> Menu<A> {
     }
 }
 
+/// 面の項目を、キーで 1 つ動かした先（n は押せる項目の数。動かすキーでなければ None）。
+pub fn step(n: usize, at: Option<usize>, key: &str) -> Option<usize> {
+    let last = n.checked_sub(1)?;
+    match (key, at) {
+        ("home", _) | ("down", None) => Some(0),
+        ("end", _) | ("up", None | Some(0)) => Some(last),
+        ("down", Some(i)) => Some((i + 1) % n),
+        ("up", Some(i)) => Some(i - 1),
+        _ => None,
+    }
+}
+
 impl<A> Item<A> {
     pub fn new(icon: &str, label: impl Into<String>, act: A) -> Self {
         Self {
@@ -367,5 +379,13 @@ mod tests {
         assert_eq!(find(&grid_menu(true, true, true, false, "")), Some(("貼り付け".into(), true, Act::Paste(true))));
         assert_eq!(find(&grid_menu(true, true, true, false, "本数")), Some(("貼り付け「本数」".into(), false, Act::Paste(true))));
         assert_eq!(find(&grid_menu(false, false, true, false, "本数")), Some(("貼り付け「本数」".into(), true, Act::Paste(false))));
+    }
+
+    /// 面の項目はキーで輪のように送れる（端まで行ったら反対の端へ）。
+    #[test]
+    fn keys_go_around() {
+        let go = |at, k| step(3, at, k);
+        assert_eq!((go(None, "down"), go(Some(2), "down"), go(Some(0), "up"), go(Some(1), "end")), (Some(0), Some(0), Some(2), Some(2)));
+        assert_eq!((go(None, "x"), step(0, None, "down")), (None, None));
     }
 }

@@ -1,9 +1,10 @@
 //! マスタ管理の「データ元」: 一覧（グループの見出し・状態・見出しのタブ・結合）・引いて並べ替え・行のメニュー・そのほかの接続。
 
 use super::*;
-use crate::model::menu::{Menu, Row as MRow};
+use crate::model::menu::Menu;
 use crate::model::sources::{self as so, Act, Group, Join, Line, Other, To, Tone};
 use crate::view::dnd::listen;
+use crate::view::menu::{self, Pressed};
 use crate::widgets::{edit_field, find_field, ghost_btn, ghost_off, icon, primary_btn, primary_btn_off, switch_in, Icon};
 use gpui::{anchored, canvas, deferred, point, px, MouseButton, MouseDownEvent, Pixels, Point, SharedString};
 use gpui_component::scroll::Scrollbar;
@@ -547,18 +548,11 @@ impl Master {
     pub(super) fn src_key(&mut self, e: &KeyDownEvent, free: bool, window: &mut Window, cx: &mut Cx) -> bool {
         let (k, alt) = (e.keystroke.key.as_str(), e.keystroke.modifiers.alt);
         if let Some(m) = self.src_menu() {
-            let n = m.acts().len();
-            let hot = self.src.hot;
-            match k {
-                "escape" => self.src.menu = None,
-                "down" => self.src.hot = Some(hot.map_or(0, |h| (h + 1) % n)),
-                "up" => self.src.hot = Some(hot.map_or(n - 1, |h| (h + n - 1) % n)),
-                "enter" | "space" => {
-                    if let Some(a) = hot.and_then(|h| m.acts().into_iter().nth(h)) {
-                        self.src_act(a, window, cx);
-                    }
-                }
-                _ => {}
+            match menu::key(&m, self.src.hot, k) {
+                Pressed::Shut => self.src.menu = None,
+                Pressed::Move(i) => self.src.hot = Some(i),
+                Pressed::Do(a) => self.src_act(a, window, cx),
+                Pressed::None => {}
             }
             return true;
         }
@@ -1133,10 +1127,8 @@ impl Master {
             me.src.menu = None;
             cx.notify();
         });
-        let body = crate::view::menu::rows(&m, self.src.hot, |me: &mut Self, a, w, cx| me.src_act(a, w, cx), cx);
-        let body = body.id("sr-menu").occlude().on_mouse_down_out(close);
-        let at = anchored().position(point(px(m.x), px(m.y))).snap_to_window_with_margin(px(8.)).child(body);
-        Some(deferred(at).with_priority(4).into_any_element())
+        let body = menu::rows(&m, self.src.hot, |me: &mut Self, a, w, cx| me.src_act(a, w, cx), cx);
+        Some(menu::float(&m, body.id("sr-menu").on_mouse_down_out(close)))
     }
 
     pub(super) fn src_shown(&self, cx: &gpui::App) -> Value {
@@ -1165,7 +1157,7 @@ impl Master {
         let find = self.find.trim().is_empty();
         let others: Vec<_> = so::others(d).iter().map(|o| json!([o.name, so::or_empty(&o.now), o.changed])).collect();
         let menu = self.src_menu().map(|m| {
-            let rows: Vec<_> = m.rows.iter().filter_map(menu_words).collect();
+            let rows: Vec<_> = m.rows.iter().filter_map(menu::words).collect();
             json!({"head": m.head, "rows": rows})
         });
         let other = self.src.other.as_ref().and_then(|f| {
@@ -1176,15 +1168,6 @@ impl Master {
         json!({"lead": so::lead(d, self.src_can()), "groups": groups, "others": if find { others } else { Vec::new() }, "menu": menu, "other": other, "card": self.card_shown(cx),
             "moved": moved, "said": self.src.said.as_ref().map(|s| &s.1), "naming": self.src.naming.as_ref().map(|n| &n.from)})
     }
-}
-
-pub(super) fn menu_words<A>(r: &MRow<A>) -> Option<Value> {
-    Some(match r {
-        MRow::Sep => return None,
-        MRow::Group(g) => json!(g),
-        MRow::Foot(t) => json!(t),
-        MRow::Item(i) => json!([i.label, i.icon == "✓", i.disabled, i.why, i.key]),
-    })
 }
 
 /// 確かめた答えの言葉。

@@ -2,12 +2,14 @@
 //! 押せる項目には `menu=<字>` の名前を付ける（probe。評価関数が押す）。
 
 use super::dash::Dashboard;
-use crate::model::menu::{Menu, Row as MRow};
+use crate::model::menu::{step, Menu, Row as MRow};
 use crate::probe::{self, Row};
 use crate::theme::{fs, pal, u};
 use crate::widgets::{alpha, glyph_icon, hex, icon, line};
 use gpui::prelude::*;
-use gpui::{div, px, Context, Div, FontWeight, Window};
+use gpui::{anchored, deferred, div, point, px, AnyElement, Context, Div, FontWeight, Window};
+use gpui_component::tooltip::Tooltip;
+use serde_json::{json, Value};
 
 pub fn render(m: &Menu, cx: &mut Context<Dashboard>) -> Div {
     if m.more {
@@ -107,8 +109,10 @@ pub fn rows<V: 'static, A: Clone + 'static>(
                     let a = it.act.clone();
                     let on = hot == Some(nth);
                     nth += 1;
+                    let why = it.why.clone();
                     let b = b
                         .id(id.clone())
+                        .when(!why.is_empty(), |b| b.tooltip(move |w, cx| Tooltip::new(why.clone()).build(w, cx)))
                         .when(on, |s| s.bg(hex(hover)))
                         .cursor_pointer()
                         .hover(move |s| s.bg(hex(hover)))
@@ -119,6 +123,41 @@ pub fn rows<V: 'static, A: Clone + 'static>(
         }
     }
     d.done()
+}
+
+/// メニューを開いている間のキーの働き。
+pub enum Pressed<A> {
+    Shut,
+    /// 選ぶ項目（押せる項目だけを数えた番号）
+    Move(usize),
+    Do(A),
+    None,
+}
+
+/// 開いているメニューのキー（↑ ↓ で選び、Enter か Space で押し、Esc で閉じる）。
+pub fn key<A: Clone>(m: &Menu<A>, hot: Option<usize>, k: &str) -> Pressed<A> {
+    let mut acts = m.acts();
+    match k {
+        "escape" => Pressed::Shut,
+        "enter" | "space" => hot.filter(|h| *h < acts.len()).map_or(Pressed::None, |h| Pressed::Do(acts.swap_remove(h))),
+        _ => step(acts.len(), hot, k).map_or(Pressed::None, Pressed::Move),
+    }
+}
+
+/// 窓からはみ出さない所に浮かべる。
+pub fn float<A>(m: &Menu<A>, body: impl InteractiveElement + IntoElement) -> AnyElement {
+    let at = anchored().position(point(px(m.x), px(m.y))).snap_to_window_with_margin(px(8.)).child(body.occlude());
+    deferred(at).with_priority(4).into_any_element()
+}
+
+/// 項目の字（突き合わせの道具: 名・✓ か・押せないか・訳・キー）。
+pub fn words<A>(r: &MRow<A>) -> Option<Value> {
+    Some(match r {
+        MRow::Sep => return None,
+        MRow::Group(g) => json!(g),
+        MRow::Foot(t) => json!(t),
+        MRow::Item(i) => json!([i.label, i.icon == "✓", i.disabled, i.why, i.key]),
+    })
 }
 
 /// 狭いパネルの「⋯」の面（今の画面の .db-pop.db-morepop: 幅 200・余白 6。行は .db-li〈高さ 32・角丸 7・字 13.5 太字・キーは右に 12〉。

@@ -1256,7 +1256,7 @@ async function loadSources() {
     const id = `tabSrc_${d.key}`, key = altKey();
     tabOf(id, d.screen, d.kind === "cm3" ? SCH_ICON : SRC_ICON, d.name).title = d.kind === "cm3"
       ? `予定の元の設備ごとの作業予定を、仕掛と突き合わせて見ます${key ? `（Alt+${key}）` : ""}`
-      : `${d.name}（${d.place || "場所が決まっていません"}）を、品質異常と同じ絞り込み・表示列で見ます${key ? `（Alt+${key}）` : ""}`;
+      : `${d.name}（${d.place || "場所が決まっていません"}）を、品質と同じ絞り込み・表示列で見ます${key ? `（Alt+${key}）` : ""}`;
     SCREENS[d.screen] = { tab: `#${id}`, panel: "#lotListScreen", source: d.screen, key };
   });
   const moved = [];
@@ -1285,7 +1285,7 @@ async function loadSources() {
   }
   const mkey = altKey(), masters = masterList(), cur = currentOf(MST_GROUP);
   mb.setAttribute("aria-controls", masters.length ? "lotListScreen" : "mstEmpty");
-  mb.title = (masters.length ? `マスタ（${masters.map((d) => d.name).join("・")}）を、品質異常と同じ絞り込み・表示列で見ます` : "マスタ（製造条件・設備など）。マスタ管理の「データ元」で足すと並びます")
+  mb.title = (masters.length ? `マスタ（${masters.map((d) => d.name).join("・")}）を、品質と同じ絞り込み・表示列で見ます` : "マスタ（製造条件・設備など）。マスタ管理の「データ元」で足すと並びます")
     + (mkey ? `（Alt+${mkey}）` : "");
   const wasMst = state.screen === "mst", before = SCREENS.mst && SCREENS.mst.source;
   SCREENS.mst = masters.length ? { tab: "#tabMst", panel: "#lotListScreen", source: srcOf(cur), key: mkey }
@@ -1419,7 +1419,7 @@ function renameTab(screen) {
   ["click", "pointerdown", "mousedown"].forEach((k) => inp.addEventListener(k, (e) => e.stopPropagation()));
 }
 function tabMenu(b, x, y) {
-  const screen = b.dataset.screen, keys = tabEls().map((t) => t.dataset.screen), i = keys.indexOf(screen), v = tabPrefs();
+  const screen = b.dataset.screen, keys = tabEls().map((t) => t.dataset.screen), i = keys.indexOf(screen), v = tabPrefs(), plain = !v.order.length && !Object.keys(v.names).length;
   TPA.menu({ x, y, head: `タブ「${tabName(b)}」`, items: [
     { label: "名前を変える…", icon: "✎", key: "F2", run: () => renameTab(screen) },
     { label: "元の名前に戻す", icon: "↺", disabled: !v.names[screen], why: v.names[screen] ? `「${tabDef(b)}」に戻します` : "名前は変えていません", run: () => setTabName(screen, "") },
@@ -1427,7 +1427,7 @@ function tabMenu(b, x, y) {
     { label: "左へ移す", icon: "←", key: "Ctrl+⇧+←", disabled: i <= 0, why: i <= 0 ? "いちばん左です" : "", run: () => moveTab(screen, -1) },
     { label: "右へ移す", icon: "→", key: "Ctrl+⇧+→", disabled: i >= keys.length - 1, why: i >= keys.length - 1 ? "いちばん右です" : "", run: () => moveTab(screen, 1) },
     { sep: true },
-    { label: "タブの並びと名前を元に戻す", icon: "⟲", disabled: !v.order.length && !Object.keys(v.names).length, why: "並びも名前も元のままです", run: () => saveTabPrefs({ order: [], names: {} }) },
+    { label: "タブの並びと名前を元に戻す", icon: "⟲", disabled: plain, why: plain ? "並びも名前も元のままです" : "", run: () => saveTabPrefs({ order: [], names: {} }) },
   ] });
 }
 {
@@ -1459,9 +1459,9 @@ document.addEventListener("tpa:show-screen", (e) => showScreen(String(e.detail |
 $(".screen-tabs").addEventListener("keydown", (e) => {
   if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
   e.preventDefault();
-  const tabs = [...document.querySelectorAll(".screen-tabs [data-screen]")].map((b) => b.dataset.screen);
-  const i = tabs.indexOf(state.screen), next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
-  showScreen(next); $(SCREENS[next].tab).focus();
+  // 選んだタブから数える（グループに入った品質は、画面の印〈grp:…〉とタブの印〈list〉が違う。版 3.238.0 まで、品質で → を押すと先頭へ戻った）
+  const tabs = tabEls(), i = tabs.findIndex((b) => b.getAttribute("aria-selected") === "true"), next = tabs[(i + (e.key === "ArrowRight" ? 1 : tabs.length - 1)) % tabs.length];
+  showScreen(next.dataset.screen); next.focus();
 });
 document.addEventListener("keydown", (e) => {
   if (!e.altKey || e.ctrlKey || e.metaKey) return;
